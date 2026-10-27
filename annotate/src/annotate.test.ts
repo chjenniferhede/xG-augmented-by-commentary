@@ -95,7 +95,7 @@ test("a correction that decodes a mangled name back to the recorded player is di
   a.features[0]!.corrected_value = "Nick Bonino";   // the roster let it resolve the name correctly
   const { kept, rejected } = verifyQuotes(a, s);
   assert.equal(kept.length, 0, "agreeing with the data is not a correction");
-  assert.match(rejected[0]!.quote, /agrees with the data/);
+  assert.match(rejected[0]!.reason, /agrees with the data/);
 });
 
 test("a correction naming a genuinely different player is kept", () => {
@@ -110,7 +110,7 @@ test("a correction with no corrected value is discarded", () => {
   const a = ann([{ code: "shot_type_correction", quote: "Now Nurse on a backhand" }]);
   const { kept, rejected } = verifyQuotes(a, s);
   assert.equal(kept.length, 0);
-  assert.match(rejected[0]!.quote, /no corrected_value/);
+  assert.match(rejected[0]!.reason, /no corrected_value/);
 });
 
 test("a shot type correction that really disagrees survives", () => {
@@ -126,7 +126,7 @@ test("a save by the goalie is not a blocked shooting lane", () => {
   const { kept, rejected } = verifyQuotes(
     ann([{ code: "shot_blocked_lane", quote: "Cole a shot blocked away by Anderson" }]), s);
   assert.equal(kept.length, 0);
-  assert.match(rejected[0]!.quote, /names the goalie/);
+  assert.match(rejected[0]!.reason, /names the goalie/);
 });
 
 test("the goalie's name survives mangling in the check", () => {
@@ -146,4 +146,61 @@ test("a screen may name the goalie -- only interception codes are checked", () =
   const s = { ...shot("Anderson never saw it, screened by two"), goalie: "Craig Anderson" } as ShotRow;
   assert.equal(verifyQuotes(
     ann([{ code: "screen_opponent", quote: "Anderson never saw it, screened by two" }]), s).kept.length, 1);
+});
+
+test("a scramble resting on the goalie's save is rejected", () => {
+  const s = { ...shot("Couldn't force it by a stop made by Anderson"),
+              goalie: "Craig Anderson" } as ShotRow;
+  assert.equal(verifyQuotes(
+    ann([{ code: "second_chance_scramble", quote: "a stop made by Anderson" }]), s).kept.length, 0);
+});
+
+test("a scramble described without the goalie survives", () => {
+  const s = { ...shot("Rebound. Another save on Ryan."), goalie: "Craig Anderson" } as ShotRow;
+  assert.equal(verifyQuotes(
+    ann([{ code: "second_chance_scramble", quote: "Rebound. Another save on Ryan" }]), s).kept.length, 1);
+});
+
+test("a screen may still cite the goalie making the save", () => {
+  const s = { ...shot("a save made through the screen by Matt Murray"),
+              goalie: "Matt Murray" } as ShotRow;
+  assert.equal(verifyQuotes(
+    ann([{ code: "screen_opponent", quote: "a save made through the screen by Matt Murray" }]), s).kept.length, 1);
+});
+
+test("BACK and backhand are the same shot type, not a disagreement", () => {
+  const s = { ...shot("Nurse on a backhand"), shot_type: "BACK" } as ShotRow;
+  const a = ann([{ code: "shot_type_correction", quote: "Nurse on a backhand" }]);
+  a.features[0]!.corrected_value = "backhand";
+  const { kept, rejected } = verifyQuotes(a, s);
+  assert.equal(kept.length, 0);
+  assert.match(rejected[0]!.reason, /is what BACK means/);
+});
+
+test("a proposed value that is not a shot type at all is rejected", () => {
+  const s = { ...shot("from a sharp angle there"), shot_type: "WRIST" } as ShotRow;
+  const a = ann([{ code: "shot_type_correction", quote: "from a sharp angle there" }]);
+  a.features[0]!.corrected_value = "sharp angle";
+  assert.equal(verifyQuotes(a, s).kept.length, 0);
+});
+
+test("a real shot type disagreement is still kept", () => {
+  const s = { ...shot("Nurse on a backhand"), shot_type: "WRIST" } as ShotRow;
+  const a = ann([{ code: "shot_type_correction", quote: "Nurse on a backhand" }]);
+  a.features[0]!.corrected_value = "BACKHAND";
+  assert.equal(verifyQuotes(a, s).kept.length, 1);
+});
+
+test("a tip is not reported again when the data already records one", () => {
+  const s = { ...shot("tipped in front by Hornqvist"), shot_type: "TIP" } as ShotRow;
+  const { kept, rejected } = verifyQuotes(
+    ann([{ code: "deflect_off_teammate", quote: "tipped in front by Hornqvist" }]), s);
+  assert.equal(kept.length, 0);
+  assert.match(rejected[0]!.reason, /already recorded/);
+});
+
+test("a tip the data missed is kept", () => {
+  const s = { ...shot("tipped in front by Hornqvist"), shot_type: "WRIST" } as ShotRow;
+  assert.equal(verifyQuotes(
+    ann([{ code: "deflect_off_teammate", quote: "tipped in front by Hornqvist" }]), s).kept.length, 1);
 });

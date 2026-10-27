@@ -39,6 +39,25 @@ const clip = (videoId: string, atSec: number, label: string): string => {
       allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"></iframe></div>`;
 };
 
+const fmtN = (n: number) => n.toLocaleString("en");
+
+/** Rows per page. The corpus is a couple of thousand shots, so the list has to page. */
+const PAGE = 200;
+
+/** "1-200 of 2,009", with previous/next that keep the current filters. */
+const pager = (path: string, params: URLSearchParams, page: number, total: number): string => {
+  const from = total === 0 ? 0 : page * PAGE + 1;
+  const to = Math.min((page + 1) * PAGE, total);
+  const link = (p: number, label: string, on: boolean) => {
+    if (!on) return `<span class="muted">${label}</span>`;
+    const q = new URLSearchParams(params);
+    q.set("page", String(p));
+    return `<a href="${path}?${q}">${label}</a>`;
+  };
+  return `<span class="muted at">${fmtN(from)}–${fmtN(to)} of ${fmtN(total)}</span>
+    ${link(page - 1, "‹ prev", page > 0)} ${link(page + 1, "next ›", to < total)}`;
+};
+
 const pct = (n: number | null | undefined, d = 1) =>
   n === null || n === undefined ? "–" : `${(n * 100).toFixed(d)}%`;
 const signedPts = (n: number | null | undefined) =>
@@ -102,6 +121,7 @@ app.get("/", async (c) => {
   // The bar tracks whatever is being sorted on, so the picture matches the ordering.
   const barOnPre = sort === "pre";
 
+  const pageNo = Math.max(0, Number(c.req.query("page") ?? 0) | 0);
   const where: string[] = [];
   const params: unknown[] = [];
   if (game) { params.push(game); where.push(`c.game_id = $${params.length}`); }
@@ -122,9 +142,15 @@ app.get("/", async (c) => {
        JOIN shot_commentary_split s USING (game_id, event_id)
        JOIN seq q USING (game_id, event_id)
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY ${order} LIMIT 400`,
+      ORDER BY ${order} LIMIT ${PAGE} OFFSET ${pageNo * PAGE}`,
     params,
   );
+  const totals = await query<{ total: number }>(
+    `SELECT COUNT(*)::int AS total FROM commentary_xg c
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
+    params,
+  );
+  const total = totals[0]?.total ?? 0;
   const games = await query<{ game_id: string; n: number }>(
     `SELECT game_id, COUNT(*)::int AS n FROM commentary_xg GROUP BY game_id ORDER BY game_id`,
   );
@@ -149,7 +175,7 @@ app.get("/", async (c) => {
       <option value="changed"${dir === "changed" ? " selected" : ""}>Only adjusted</option>
     </select>
     <button type="submit">Apply</button>
-    <span class="muted">${rows.length} shown</span>
+    ${pager("/", new URLSearchParams({ ...(game && { game }), sort, ...(dir && { dir }) }), pageNo, total)}
   </form>
   <div class="card">
   ${rows.length === 0 ? `<p class="empty">No annotations yet. Run <code>make annotate</code>.</p>` : `
@@ -279,6 +305,7 @@ const MOVED = `EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
  */
 app.get("/pre", async (c) => {
   const sort = c.req.query("sort") ?? "delta";
+  const pageNo = Math.max(0, Number(c.req.query("page") ?? 0) | 0);
   const order = { delta: "abs(c.delta_pre) DESC", up: "c.delta_pre DESC",
                   down: "c.delta_pre ASC", xg: "c.x_goal DESC",
                   time: "c.game_id, s.video_sec" }[sort] ?? "abs(c.delta_pre) DESC";
@@ -295,9 +322,16 @@ app.get("/pre", async (c) => {
        JOIN seq q USING (game_id, event_id)
       WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
                      WHERE f->>'source' = 'pre' AND f->>'code' = ANY($1))
-      ORDER BY ${order} LIMIT 400`,
+      ORDER BY ${order} LIMIT ${PAGE} OFFSET ${pageNo * PAGE}`,
     [WEIGHTED_CODES],
   );
+  const preTotals = await query<{ total: number }>(
+    `SELECT COUNT(*)::int AS total FROM commentary_xg c
+      WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
+                     WHERE f->>'source' = 'pre' AND f->>'code' = ANY($1))`,
+    [WEIGHTED_CODES],
+  );
+  const preTotal = preTotals[0]?.total ?? 0;
   const [tot] = await query<{ n: number; feats: number }>(
     `SELECT COUNT(*)::int AS n,
             (SELECT COUNT(*)::int FROM commentary_xg c2, jsonb_array_elements(c2.features) f
@@ -312,7 +346,7 @@ app.get("/pre", async (c) => {
     <h2>Shots the pre-shot commentary moved</h2>
     <p>Built from what was said <strong>before the puck left the stick</strong>, so it has not seen
        the result. This is the only number scored against real goals.</p>
-    <p class="muted">${rows.length} of ${tot?.n ?? 0} annotated shots, from ${tot?.feats ?? 0} pre-shot
+    <p class="muted">${preTotal} of ${tot?.n ?? 0} annotated shots, from ${tot?.feats ?? 0} pre-shot
        features. Most commentary detail arrives during the replay instead — those shots are on the
        <a href="/">Shots</a> page, and they are richer but cannot be validated.</p>
   </div>
@@ -323,6 +357,7 @@ app.get("/pre", async (c) => {
         .map(([v, lb]) => `<option value="${v}"${v === sort ? " selected" : ""}>${lb}</option>`).join("")}
     </select>
     <button type="submit">Apply</button>
+    ${pager("/pre", new URLSearchParams({ sort }), pageNo, preTotal)}
   </form>
   <div class="card">
   ${rows.length === 0 ? `<p class="empty">No shot has a pre-shot feature yet.</p>` : `
