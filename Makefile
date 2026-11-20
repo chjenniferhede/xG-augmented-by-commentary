@@ -90,6 +90,11 @@ eval-gold:  ## score extraction against the hand-labelled gold set
 run-xg-dash:  ## start the xG dashboard at http://127.0.0.1:5058
 	$(NPM) run dash
 
+run-xg-dash-lan:  ## serve the xG dashboard to the local network, behind a one-off key
+	@k=$$(openssl rand -hex 16); ip=$$(ipconfig getifaddr en0 2>/dev/null || echo 127.0.0.1); \
+	echo "Open on another machine:  http://$$ip:5058?key=$$k"; \
+	XG_DASH_HOST=0.0.0.0 XG_DASH_KEY=$$k $(NPM) run dash
+
 stop-xg-dash:  ## stop the xG dashboard
 	@# tsx runs it as "src/server.ts" from inside annotate/, so match on that, not the full path.
 	-@pkill -f "tsx src/server.ts" && echo "xG dashboard stopped" || echo "xG dashboard was not running"

@@ -9,7 +9,8 @@
 
 import { serve } from "@hono/node-server";
 import { pathToFileURL } from "node:url";
-import { Hono } from "hono";
+import { Hono, type Context, type Next } from "hono";
+import { timingSafeEqual } from "node:crypto";
 import { assertSchema, loadEnv, query } from "./db.ts";
 import { esc, page } from "./views/layout.ts";
 import { deltaBar, featureTable, reliabilityChart, type RelBin } from "./views/charts.ts";
@@ -21,7 +22,37 @@ import { fetchGoals, GROUPS, liveCodes, refineGoals, usableFeatures, type Refine
 import { featureLabel } from "./views/labels.ts";
 import { gameLabel, type GameInfo } from "./views/gameLabel.ts";
 
+/**
+ * A shared secret, required only when the dashboard listens beyond this machine.
+ *
+ * The pages show the caption text the project keeps to itself, so binding to anything other than
+ * localhost without a gate would publish it. Checked in constant time, and accepted either as a
+ * header or as ?key= so a link can be opened on a phone.
+ */
+function gate(token: string) {
+  const expected = Buffer.from(token);
+  const ok = (given: string | undefined) => {
+    if (!given) return false;
+    const got = Buffer.from(given);
+    return got.length === expected.length && timingSafeEqual(got, expected);
+  };
+  return async (c: Context, next: Next) => {
+    const url = new URL(c.req.url);
+    if (ok(c.req.header("x-dash-key") ?? undefined) || ok(url.searchParams.get("key") ?? undefined)) {
+      return next();
+    }
+    return c.text("Not authorised. Append ?key=... or send an X-Dash-Key header.", 401);
+  };
+}
+
+loadEnv();  // the key has to be known before the routes are registered, see below
 const app = new Hono();
+
+// Registered before every route: Hono runs middleware in declaration order, so a guard added
+// after the routes guards nothing.
+const DASH_KEY = process.env.XG_DASH_KEY ?? "";
+if (DASH_KEY) app.use("*", gate(DASH_KEY));
+
 
 /**
  * The moment, embedded.
@@ -40,6 +71,25 @@ const clip = (videoId: string, atSec: number, label: string): string => {
       src="https://www.youtube-nocookie.com/embed/${esc(videoId)}?start=${start}&rel=0"
       title="${esc(label)}" loading="lazy" allowfullscreen
       allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"></iframe></div>`;
+};
+
+const fmtN = (n: number) => n.toLocaleString("en");
+
+/** Rows per page. The corpus is a couple of thousand shots, so the list has to page. */
+const PAGE = 200;
+
+/** "1-200 of 2,009", with previous/next that keep the current filters. */
+const pager = (path: string, params: URLSearchParams, page: number, total: number): string => {
+  const from = total === 0 ? 0 : page * PAGE + 1;
+  const to = Math.min((page + 1) * PAGE, total);
+  const link = (p: number, label: string, on: boolean) => {
+    if (!on) return `<span class="muted">${label}</span>`;
+    const q = new URLSearchParams(params);
+    q.set("page", String(p));
+    return `<a href="${path}?${q}">${label}</a>`;
+  };
+  return `<span class="muted at">${fmtN(from)}–${fmtN(to)} of ${fmtN(total)}</span>
+    ${link(page - 1, "‹ prev", page > 0)} ${link(page + 1, "next ›", to < total)}`;
 };
 
 const pct = (n: number | null | undefined, d = 1) =>
@@ -105,6 +155,7 @@ app.get("/", async (c) => {
   // The bar tracks whatever is being sorted on, so the picture matches the ordering.
   const barOnPre = sort === "pre";
 
+  const pageNo = Math.max(0, Number(c.req.query("page") ?? 0) | 0);
   const where: string[] = [];
   const params: unknown[] = [];
   if (game) { params.push(game); where.push(`c.game_id = $${params.length}`); }
@@ -125,9 +176,15 @@ app.get("/", async (c) => {
        JOIN shot_commentary_split s USING (game_id, event_id)
        JOIN seq q USING (game_id, event_id)
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY ${order} LIMIT 400`,
+      ORDER BY ${order} LIMIT ${PAGE} OFFSET ${pageNo * PAGE}`,
     params,
   );
+  const totals = await query<{ total: number }>(
+    `SELECT COUNT(*)::int AS total FROM commentary_xg c
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`,
+    params,
+  );
+  const total = totals[0]?.total ?? 0;
   const games = await query<{ game_id: string; n: number }>(
     `SELECT game_id, COUNT(*)::int AS n FROM commentary_xg GROUP BY game_id ORDER BY game_id`,
   );
@@ -152,7 +209,7 @@ app.get("/", async (c) => {
       <option value="changed"${dir === "changed" ? " selected" : ""}>Only adjusted</option>
     </select>
     <button type="submit">Apply</button>
-    <span class="muted">${rows.length} shown</span>
+    ${pager("/", new URLSearchParams({ ...(game && { game }), sort, ...(dir && { dir }) }), pageNo, total)}
   </form>
   <div class="card">
   ${rows.length === 0 ? `<p class="empty">No annotations yet. Run <code>make annotate</code>.</p>` : `
@@ -282,6 +339,7 @@ const MOVED = `EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
  */
 app.get("/pre", async (c) => {
   const sort = c.req.query("sort") ?? "delta";
+  const pageNo = Math.max(0, Number(c.req.query("page") ?? 0) | 0);
   const order = { delta: "abs(c.delta_pre) DESC", up: "c.delta_pre DESC",
                   down: "c.delta_pre ASC", xg: "c.x_goal DESC",
                   time: "c.game_id, s.video_sec" }[sort] ?? "abs(c.delta_pre) DESC";
@@ -298,9 +356,16 @@ app.get("/pre", async (c) => {
        JOIN seq q USING (game_id, event_id)
       WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
                      WHERE f->>'source' = 'pre' AND f->>'code' = ANY($1))
-      ORDER BY ${order} LIMIT 400`,
+      ORDER BY ${order} LIMIT ${PAGE} OFFSET ${pageNo * PAGE}`,
     [WEIGHTED_CODES],
   );
+  const preTotals = await query<{ total: number }>(
+    `SELECT COUNT(*)::int AS total FROM commentary_xg c
+      WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
+                     WHERE f->>'source' = 'pre' AND f->>'code' = ANY($1))`,
+    [WEIGHTED_CODES],
+  );
+  const preTotal = preTotals[0]?.total ?? 0;
   const [tot] = await query<{ n: number; feats: number }>(
     `SELECT COUNT(*)::int AS n,
             (SELECT COUNT(*)::int FROM commentary_xg c2, jsonb_array_elements(c2.features) f
@@ -315,7 +380,7 @@ app.get("/pre", async (c) => {
     <h2>Shots the pre-shot commentary moved</h2>
     <p>Built from what was said <strong>before the puck left the stick</strong>, so it has not seen
        the result. This is the only number scored against real goals.</p>
-    <p class="muted">${rows.length} of ${tot?.n ?? 0} annotated shots, from ${tot?.feats ?? 0} pre-shot
+    <p class="muted">${preTotal} of ${tot?.n ?? 0} annotated shots, from ${tot?.feats ?? 0} pre-shot
        features. Most commentary detail arrives during the replay instead — those shots are on the
        <a href="/">Shots</a> page, and they are richer but cannot be validated.</p>
   </div>
@@ -326,6 +391,7 @@ app.get("/pre", async (c) => {
         .map(([v, lb]) => `<option value="${v}"${v === sort ? " selected" : ""}>${lb}</option>`).join("")}
     </select>
     <button type="submit">Apply</button>
+    ${pager("/pre", new URLSearchParams({ sort }), pageNo, preTotal)}
   </form>
   <div class="card">
   ${rows.length === 0 ? `<p class="empty">No shot has a pre-shot feature yet.</p>` : `
@@ -733,11 +799,25 @@ app.get("/summary", async (c) => {
 // Only bind a port when this file is what node was asked to run, so importing the app (a test,
 // another entry point) does not start a server as a side effect.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  loadEnv();
   await assertSchema();
   const port = Number(process.env.XG_DASH_PORT ?? 5058);
-  serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
-  console.log(`Commentary-xG dashboard on http://127.0.0.1:${port}`);
+  // 127.0.0.1 keeps it on this machine; 0.0.0.0 opens it to the network.
+  const hostname = process.env.XG_DASH_HOST ?? "127.0.0.1";
+  const token = DASH_KEY;
+
+  if (hostname !== "127.0.0.1" && hostname !== "localhost" && !token) {
+    console.error(
+      `Refusing to listen on ${hostname} without XG_DASH_KEY.\n` +
+        "These pages show the broadcast captions, which this project keeps private.\n" +
+        "Set a key:  XG_DASH_KEY=$(openssl rand -hex 16) XG_DASH_HOST=0.0.0.0 npm run dash",
+    );
+    process.exit(1);
+  }
+  serve({ fetch: app.fetch, port, hostname });
+  const shown = hostname === "0.0.0.0" ? "<this machine's address>" : hostname;
+  console.log(
+    `Commentary-xG dashboard on http://${shown}:${port}` + (token ? `?key=${token}` : ""),
+  );
 }
 
 export default app;
