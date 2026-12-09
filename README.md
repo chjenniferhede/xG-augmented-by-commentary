@@ -295,11 +295,41 @@ Google's free request quota is counted per model and is small — 20 a day on `g
 measured — so the runner rotates across models and every run is resumable. Note that free tiers
 may train on what is sent to them; see [annotate/README.md](annotate/README.md).
 
+## Fitting the feature weights (All Three Zones)
+
+Commentary describes goals far more than misses, so it can't tell us how much a feature changes
+the chance of scoring. All Three Zones (A3Z) tracks every shot the same way, goal or not, with
+tags like screens, cross-ice passes and odd-man rushes. Matching those shots to MoneyPuck lets a
+logistic regression measure each weight as what the feature adds beyond MoneyPuck's xG.
+
+The A3Z data is private: put it under `data/` (gitignored), never commit it, and credit All Three
+Zones in anything built from it. Expected layout (see [scripts/paths.py](scripts/paths.py)):
+
+    data/a3z/2024/game_sheets/*.xlsx        A3Z game sheets for 2024-25
+    data/raw/moneypuck/shots_2024.csv       MoneyPuck's season shots file (moneypuck.com/data.htm)
+
+Then, with the venv active:
+
+```sh
+python scripts/a3z_load_shots.py                  # game sheets -> data/a3z/2024/a3z_shots.csv
+python scripts/a3z_match_moneypuck.py             # pair each shot with MoneyPuck -> a3z_matched.csv
+python scripts/a3z_fit_weights.py --no-constant   # weights for the app -> results/a3z_fit_2024_no_constant/
+python scripts/a3z_fit_weights.py                 # with a shared constant -> results/a3z_fit_2024/
+```
+
+Each step takes `--season` for another season. The fit holds out 20% of games (seed 2024) and
+every score it prints comes from those test games. On 2024-25 it should report 22,976 matched
+shots (86.0%, 93.5% of goals) and a test log loss of 0.2143 without the constant and 0.2084 with
+it, against 0.2265 for MoneyPuck alone. [results/README.md](results/README.md) explains the
+output files.
+
 ## Sources and terms
 
 - Game events, shots and xG: [MoneyPuck.com](https://moneypuck.com/data.htm). MoneyPuck asks
   for credit when its data is used.
 - Game details and schedules: the NHL's public API (`api-web.nhle.com`).
+- Shot tracking for fitting the weights: All Three Zones (Corey Sznajder), shared privately.
+  Not redistributed here.
 - Replay discovery: the official YouTube Data API.
 - Commentary feature extraction: a language model through the [Vercel AI SDK](https://ai-sdk.dev)
   (Google Gemini by default, free tier).
