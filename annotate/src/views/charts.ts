@@ -176,51 +176,45 @@ export function stackedBarChart(
 }
 
 export interface FeatureRow {
-  code: string;
+  label: string;
   hint: string;
   weight: number;
+  /** Measured on hand-tracked data rather than set by hand. */
+  fitted?: boolean;
   pre: number;
   post: number;
 }
 
 /**
- * The feature catalogue as rows rather than a bare bar chart: each code needs its meaning and
- * its weight next to the count, and a text-heavy row is easier to build and to read in HTML
- * than in SVG. The bar is still a bar -- one stacked track per row, 2px gap between the two
- * fills -- but the identity of each segment is carried by a label as well as by colour.
+ * The tag catalogue as rows: the plain name, what it does to the chance, and how often the
+ * commentators said it, split by window. The bar is one stacked track per row with a 2px gap
+ * between the two fills; the legend names both colours so identity is not colour alone.
  */
 export function featureTable(rows: FeatureRow[], max: number): string {
-  if (!rows.length) return `<p class="empty">No features extracted yet.</p>`;
+  if (!rows.length) return `<p class="empty">No tags found yet.</p>`;
   const seg = (n: number, v: string, label: string) =>
-    n ? `<span class="seg" style="flex:${n};background:${v}" title="${n} from ${label}"></span>` : "";
+    n ? `<span class="seg" style="flex:${n};background:${v}" title="${n} said ${label}"></span>` : "";
 
-  return `<div class="flist">
+  return `<div>
     <div class="flegend">
-      <span><i style="background:var(--pre)"></i>before the shot — feeds the scoreable number</span>
-      <span><i style="background:var(--post)"></i>from the replay — richer, but it has seen the outcome</span>
+      <span><i style="background:var(--pre)"></i>said before the shot</span>
+      <span><i style="background:var(--post)"></i>said on the replay</span>
     </div>
     ${rows
       .map((r) => {
         const total = r.pre + r.post;
         const w = r.weight;
-        const dir = w > 0 ? "raises" : w < 0 ? "lowers" : "no effect";
+        const eff = w >= 0.6 ? "Raises a lot" : w > 0 ? "Raises" : w <= -0.6 ? "Lowers a lot" : w < 0 ? "Lowers" : "Noted only";
         const cls = w > 0 ? "pos" : w < 0 ? "neg" : "zero";
-        const only = r.pre === 0 ? "replay only" : r.post === 0 ? "pre-shot only" : `${r.pre} pre · ${r.post} replay`;
         return `<div class="frow">
-          <div class="fhead">
-            <code class="fcode ${cls}">${esc(r.code)}</code>
-            <span class="fw ${cls}" title="log-odds added at full confidence">${
-              w === 0 ? "0" : (w > 0 ? "+" : "") + w.toFixed(2)
-            }</span>
-            <span class="fdir">${dir} xG</span>
-          </div>
-          <div class="fhint">${esc(r.hint)}</div>
+          <div><div class="fname">${esc(r.label)}</div><div class="fhint">${esc(r.hint)}</div></div>
+          <div><div class="feff ${cls}">${w > 0 ? "↑ " : w < 0 ? "↓ " : ""}${eff}</div>
+            <div class="fhint">${r.fitted ? "measured" : w === 0 ? "" : "our estimate"}</div></div>
           <div class="fbarline">
-            <span class="ftrack" style="width:${Math.max((total / max) * 100, 3).toFixed(1)}%">
-              ${seg(r.pre, "var(--pre)", "before the shot")}${seg(r.post, "var(--post)", "the replay")}
+            <span class="ftrack" style="width:${Math.max((total / max) * 85, 3).toFixed(1)}%">
+              ${seg(r.pre, "var(--pre)", "before the shot")}${seg(r.post, "var(--post)", "on the replay")}
             </span>
             <span class="fcount">${total}</span>
-            <span class="fsplit">${only}</span>
           </div>
         </div>`;
       })

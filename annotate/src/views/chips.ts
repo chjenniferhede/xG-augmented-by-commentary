@@ -1,39 +1,39 @@
 /**
- * Feature tags, split by which window the evidence came from.
+ * Feature tags: what the commentary noticed about a shot, in plain words.
  *
- * Keeping them apart matters: only the pre-shot ones feed the number that can be checked against
- * real goals, and in practice most features arrive during the replay, so a single mixed list
- * quietly overstates how much of the adjustment is scoreable.
+ * Each tag says whether it raised or lowered the chance (colour plus an arrow, so it never rests
+ * on colour alone) and whether it was said before the shot or on the replay. The quote it came
+ * from is on hover.
  */
 
 import { esc } from "./layout.ts";
-import { featureDef } from "../vocabulary.ts";
+import { featureLabel } from "./labels.ts";
 import { WEIGHTS, type ScoredFeature } from "../coefficients.ts";
 
 export const chip = (f: ScoredFeature): string => {
-  const d = featureDef(f.code);
-  const cls = d?.polarity === "positive" ? "pos" : d?.polarity === "negative" ? "neg" : "";
   const w = WEIGHTS[f.code] ?? 0;
-  return `<span class="chip ${cls}" title="${esc(f.quote)}">${esc(f.code)} ${f.confidence.toFixed(1)}${
-    w ? ` \u00b7 ${w > 0 ? "+" : ""}${w}` : ""
-  }</span>`;
+  const cls = w > 0 ? "up" : w < 0 ? "down" : "";
+  const arrow = w > 0 ? "↑ " : w < 0 ? "↓ " : "";
+  const when = f.source === "pre" ? "before the shot" : "on the replay";
+  return `<span class="tag ${cls}${f.source === "post" ? " replay" : ""}" title="“${esc(f.quote)}” (said ${when})">${arrow}${esc(featureLabel(f.code))}<i>${f.source === "pre" ? "before" : "replay"}</i></span>`;
 };
 
-export const chips = (features: ScoredFeature[] | null, only?: "pre" | "post"): string => {
-  const all = features ?? [];
-  if (only) {
-    const list = all.filter((f) => f.source === only);
-    return list.length ? list.map(chip).join("") : "";
-  }
-  if (!all.length) return "";
-  const group = (label: string, fs: ScoredFeature[], hint: string) =>
-    fs.length
-      ? `<div class="grp"><span class="grp-k" title="${hint}">${label}</span>${fs.map(chip).join("")}</div>`
-      : "";
-  return (
-    group("before", all.filter((f) => f.source === "pre"),
-          "Said before the shot - feeds the scoreable pre-shot number") +
-    group("replay", all.filter((f) => f.source === "post"),
-          "Said after the shot - richer, but it has seen the outcome")
-  );
+/**
+ * Tags for one shot. Only tags that move the number are shown by default; `only` limits them to
+ * one window. Returns "" when there is nothing to show.
+ */
+export const chips = (features: ScoredFeature[] | null, only?: "pre" | "post", all = false): string => {
+  const list = (features ?? [])
+    .filter((f) => !only || f.source === only)
+    .filter((f) => all || (WEIGHTS[f.code] ?? 0) !== 0);
+  // Dedupe: the same code said twice in one window reads as one tag.
+  const seen = new Set<string>();
+  const uniq = list.filter((f) => {
+    const k = `${f.code}|${f.source}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  // Before-the-shot tags first: they are the ones that could not have known the result.
+  return [...uniq.filter((f) => f.source === "pre"), ...uniq.filter((f) => f.source !== "pre")].map(chip).join("");
 };
