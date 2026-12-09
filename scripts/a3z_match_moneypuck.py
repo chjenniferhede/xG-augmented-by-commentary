@@ -1,7 +1,10 @@
 """Match each All Three Zones (A3Z) shot to the same shot in MoneyPuck, to get its xG.
 
+    python scripts/a3z_match_moneypuck.py [--season 2024] [--tolerance 3]
     python scripts/a3z_match_moneypuck.py <a3z_shots.csv> <moneypuck_shots.csv> <out.csv>
-                                          [--tolerance 3]
+
+With no paths it reads data/a3z/<season>/a3z_shots.csv and data/raw/moneypuck/shots_<season>.csv
+and writes data/a3z/<season>/a3z_matched.csv (see scripts/paths.py).
 
 Input is the table from a3z_load_shots.py. A shot matches a MoneyPuck shot when the game,
 period, team and shooter number agree and the game clock is within --tolerance seconds (A3Z's
@@ -17,8 +20,13 @@ A3Z data stays out of the repo (see a3z_load_shots.py).
 """
 import argparse
 import collections
+import os
+import sys
 
 import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import A3Z, MONEYPUCK  # noqa: E402
 
 TEAM_CODES = {"NJ": "NJD", "TB": "TBL", "LA": "LAK", "SJ": "SJS"}
 REG_PERIOD_S = 1200
@@ -37,11 +45,16 @@ def game_seconds(row) -> int:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("a3z_csv")
-    ap.add_argument("moneypuck_csv")
-    ap.add_argument("out_csv")
+    ap.add_argument("a3z_csv", nargs="?", help="default: data/a3z/<season>/a3z_shots.csv")
+    ap.add_argument("moneypuck_csv", nargs="?",
+                    help="default: data/raw/moneypuck/shots_<season>.csv")
+    ap.add_argument("out_csv", nargs="?", help="default: data/a3z/<season>/a3z_matched.csv")
+    ap.add_argument("--season", type=int, default=2024, help="season start year, e.g. 2024")
     ap.add_argument("--tolerance", type=int, default=3, help="max clock difference, seconds")
     a = ap.parse_args()
+    a.a3z_csv = a.a3z_csv or str(A3Z / str(a.season) / "a3z_shots.csv")
+    a.moneypuck_csv = a.moneypuck_csv or str(MONEYPUCK / f"shots_{a.season}.csv")
+    a.out_csv = a.out_csv or str(A3Z / str(a.season) / "a3z_matched.csv")
 
     a3z = pd.read_csv(a.a3z_csv, dtype={"game_id": int, "shooter": str})
     mp = pd.read_csv(a.moneypuck_csv, usecols=[

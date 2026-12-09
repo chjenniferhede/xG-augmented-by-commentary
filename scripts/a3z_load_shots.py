@@ -1,7 +1,10 @@
 """Load All Three Zones (A3Z) game sheets into one shot table.
 
-    python scripts/a3z_load_shots.py <game-sheets-dir> <out.csv> --moneypuck shots_2024.csv
-                                     [--season 2024]
+    python scripts/a3z_load_shots.py [--season 2024]
+    python scripts/a3z_load_shots.py <game-sheets-dir> <out.csv> --moneypuck <shots_2024.csv>
+
+With no paths it reads data/a3z/<season>/game_sheets/ and data/raw/moneypuck/shots_<season>.csv
+and writes data/a3z/<season>/a3z_shots.csv (see scripts/paths.py).
 
 A3Z tracks one game per .xlsx file. Shots sit on the "Tracking" tab (or "Raw" in the older
 template), one row per shot attempt, with zone entries and exits logged in extra columns on the
@@ -20,8 +23,12 @@ import datetime as dt
 import glob
 import os
 import re
+import sys
 
 import openpyxl
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import A3Z, MONEYPUCK  # noqa: E402
 
 # Header names differ between the two templates; map both to one name.
 ALIASES = {
@@ -174,13 +181,16 @@ def load_file(path, season, report, mp_teams):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("sheets_dir")
-    ap.add_argument("out_csv")
+    ap.add_argument("sheets_dir", nargs="?", help="default: data/a3z/<season>/game_sheets")
+    ap.add_argument("out_csv", nargs="?", help="default: data/a3z/<season>/a3z_shots.csv")
     ap.add_argument("--season", type=int, default=2024, help="season start year, e.g. 2024")
-    ap.add_argument("--moneypuck", required=True,
+    ap.add_argument("--moneypuck",
                     help="MoneyPuck shots CSV for the same season, used only to look up each "
-                         "game's two teams")
+                         "game's two teams (default: data/raw/moneypuck/shots_<season>.csv)")
     a = ap.parse_args()
+    a.sheets_dir = a.sheets_dir or str(A3Z / str(a.season) / "game_sheets")
+    a.out_csv = a.out_csv or str(A3Z / str(a.season) / "a3z_shots.csv")
+    a.moneypuck = a.moneypuck or str(MONEYPUCK / f"shots_{a.season}.csv")
 
     report = collections.defaultdict(collections.Counter)
     mp_teams = moneypuck_teams(a.moneypuck)
