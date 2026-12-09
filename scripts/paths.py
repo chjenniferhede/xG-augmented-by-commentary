@@ -5,13 +5,17 @@ XG_DATA_DIR environment variable (a relative path is taken relative to the repo)
 also read from the repo's .env file.
 
     raw/                          source data as downloaded
-      moneypuck/                  season shot zips, games/<season>/<game_id>.csv
+      moneypuck/                  season shot zips, shots_<season>.csv, games/<season>/<game_id>.csv
       nhl/                        boxscores, schedule responses
       youtube/captions/           <video_id>.json: caption track + video metadata
       youtube/frames/<video_id>/  scoreboard crops + index.json (OCR readings)
     db/moneypuck.sqlite           the warehouse, when DATABASE_URL is unset (else Postgres schema warehouse)
     db/pipeline.sqlite            operations, when DATABASE_URL is unset (else Postgres schema ops)
     logs/                         one log file per pipeline run
+    a3z/<season>/                 All Three Zones (private, never commit): game_sheets/*.xlsx,
+                                  a3z_shots.csv (a3z_load_shots.py), a3z_matched.csv (a3z_match_moneypuck.py)
+
+Outside the data root, results/ in the repo holds committed summaries, e.g. the fitted weights.
 """
 import os
 from pathlib import Path
@@ -34,3 +38,5 @@ WAREHOUSE_DB = DB_DIR / "moneypuck.sqlite"
 OPS_DB = DB_DIR / "pipeline.sqlite"
 LOGS = DATA / "logs"
 LOCK_FILE = DB_DIR / "pipeline.lock"
+A3Z = DATA / "a3z"
+RESULTS = ROOT / "results"

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adjust, explain, logit, sigmoid, MAX_SHIFT, WEIGHTS, IDENTITY_CALIBRATION } from "./coefficients.ts";
+import { adjust, explain, logit, sigmoid, MAX_SHIFT, WEIGHTS, IDENTITY_CALIBRATION, FITTED } from "./coefficients.ts";
 import { FEATURES, EXCLUSIVE_GROUPS } from "./vocabulary.ts";
 
 const f = (code: string, confidence = 1, source: "pre" | "post" = "pre") =>
@@ -12,8 +12,11 @@ test("every vocabulary code has a weight, and every weight a code", () => {
   for (const code of Object.keys(WEIGHTS)) assert.ok(codes.has(code), `weight for unknown ${code}`);
 });
 
-test("weight signs match declared polarity", () => {
+test("hand-set weight signs match declared polarity", () => {
+  // Fitted weights are exempt: they measure the effect on top of MoneyPuck, which can flip sign
+  // when MoneyPuck already credits the play (deflections, rebounds). See FITTED.
   for (const def of FEATURES) {
+    if (FITTED.has(def.code)) continue;
     const w = WEIGHTS[def.code]!;
     if (def.polarity === "positive") assert.ok(w > 0, `${def.code} should be > 0, is ${w}`);
     if (def.polarity === "negative") assert.ok(w < 0, `${def.code} should be < 0, is ${w}`);
@@ -26,10 +29,10 @@ test("exclusive groups reference real codes", () => {
   for (const g of EXCLUSIVE_GROUPS) for (const c of g) assert.ok(codes.has(c), `unknown ${c}`);
 });
 
-test("a screen on a 0.05 xG shot lands near 0.082", () => {
+test("a screen on a 0.05 xG shot lands near 0.19 (fitted weight 1.51)", () => {
   const r = adjust(0.05, [f("screen_opponent")], 1);
-  assert.equal(r.shift, 0.55);
-  assert.ok(Math.abs(r.xgAdjusted - 0.0836) < 0.001, `got ${r.xgAdjusted}`);
+  assert.equal(r.shift, 1.51);
+  assert.ok(Math.abs(r.xgAdjusted - 0.1925) < 0.001, `got ${r.xgAdjusted}`);
   assert.ok(r.delta > 0);
 });
 

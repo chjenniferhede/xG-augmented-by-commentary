@@ -8,5 +8,7 @@ imageio-ffmpeg
 rapidocr_onnxruntime
 flask
 matplotlib               # slide figures (scripts/goals_figures.py)
+openpyxl                 # reading All Three Zones game sheets (scripts/a3z_load_shots.py)
+statsmodels              # fitting feature weights (scripts/a3z_fit_weights.py)
 python-dotenv
 psycopg[binary]==3.2.*   # Postgres (Supabase) when DATABASE_URL is set
