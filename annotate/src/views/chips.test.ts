@@ -6,28 +6,23 @@ import type { ScoredFeature } from "../coefficients.ts";
 const f = (code: string, source: "pre" | "post"): ScoredFeature =>
   ({ code, confidence: 0.8, source, quote: "some words" });
 
-test("a shot with both kinds shows two labelled groups, before first", () => {
+test("tags use plain names, not the model's codes", () => {
+  const html = chips([f("screen_opponent", "pre")]);
+  assert.ok(html.includes("Screened goalie"));
+  assert.ok(!html.includes("screen_opponent"));
+});
+
+test("before-the-shot tags come first, and each says when it was said", () => {
   const html = chips([f("screen_opponent", "post"), f("shooter_pressured", "pre")]);
-  assert.ok(html.includes(">before<"), "missing the pre-shot group");
-  assert.ok(html.includes(">replay<"), "missing the replay group");
-  assert.ok(html.indexOf(">before<") < html.indexOf(">replay<"), "pre-shot must come first");
-  // each code sits under its own heading
-  const beforeBlock = html.slice(html.indexOf(">before<"), html.indexOf(">replay<"));
-  assert.ok(beforeBlock.includes("shooter_pressured"));
-  assert.ok(!beforeBlock.includes("screen_opponent"));
+  assert.ok(html.indexOf("Shooter under pressure") < html.indexOf("Screened goalie"), "pre-shot must come first");
+  assert.ok(html.includes("<i>before</i>"));
+  assert.ok(html.includes("<i>replay</i>"));
 });
 
-test("a group with nothing in it is omitted rather than left empty", () => {
-  const html = chips([f("backdoor", "post")]);
-  assert.ok(html.includes(">replay<"));
-  assert.ok(!html.includes(">before<"));
-});
-
-test("filtering to one source drops the headings and the other source", () => {
+test("filtering to one source drops the other source", () => {
   const html = chips([f("backdoor", "post"), f("shooter_pressured", "pre")], "pre");
-  assert.ok(html.includes("shooter_pressured"));
-  assert.ok(!html.includes("backdoor"));
-  assert.ok(!html.includes("grp-k"), "a filtered list needs no heading");
+  assert.ok(html.includes("Shooter under pressure"));
+  assert.ok(!html.includes("Back-door play"));
 });
 
 test("no features renders nothing at all", () => {
@@ -36,14 +31,23 @@ test("no features renders nothing at all", () => {
   assert.equal(chips([f("backdoor", "post")], "pre"), "");
 });
 
-test("the weight is shown so a tag's direction is readable", () => {
-  assert.ok(chips([f("backdoor", "pre")], "pre").includes("+1.2"));
-  assert.ok(chips([f("fanned_or_weak", "pre")], "pre").includes("-0.85"));
-  // A zero-weight code shows no weight at all, so it cannot read as "worth 0 points" --
-  // the separator is the tell, since the confidence itself contains digits.
-  const zero = chips([f("shot_type_correction", "pre")], "pre");
-  assert.ok(zero.includes("shot_type_correction"));
-  assert.ok(!zero.includes("\u00b7"), `zero-weight chip should carry no weight: ${zero}`);
+test("direction is shown by arrow and class, not colour alone", () => {
+  const up = chips([f("backdoor", "pre")]);
+  assert.ok(up.includes('class="tag up') && up.includes("↑"));
+  const down = chips([f("fanned_or_weak", "pre")]);
+  assert.ok(down.includes('class="tag down') && down.includes("↓"));
+});
+
+test("tags that never move the number are hidden unless asked for", () => {
+  assert.equal(chips([f("shot_type_correction", "pre")]), "");
+  const all = chips([f("shot_type_correction", "pre")], undefined, true);
+  assert.ok(all.includes("Shot type correction"));
+  assert.ok(!all.includes("↑") && !all.includes("↓"));
+});
+
+test("the same tag said twice in one window shows once", () => {
+  const html = chips([f("backdoor", "post"), f("backdoor", "post")]);
+  assert.equal(html.split("Back-door play").length - 1, 1);
 });
 
 test("quotes are escaped into the tooltip, not injected", () => {

@@ -19,18 +19,34 @@
 import { EXCLUSIVE_GROUPS, featureDef } from "./vocabulary.ts";
 
 /** Bump whenever a weight changes, so rows can be told apart and recomputed. */
-export const COEFF_VERSION = "c1";
+export const COEFF_VERSION = "c2";
 
-/** Log-odds added at confidence 1.0. */
+/**
+ * The eight codes whose weights are fitted rather than hand-set (c2). Source:
+ * results/a3z_fit_2024_no_constant/weights.csv -- a logistic regression with MoneyPuck's xG as the
+ * offset, on All Three Zones 2024-25 shot tracking, which is exactly this file's formula. The rest
+ * are still the hand-set priors.
+ *
+ * A fitted weight is the effect *on top of MoneyPuck*, so it can disagree in sign with the play's
+ * real-world effect: a teammate's tip does make a goal likelier, but MoneyPuck already scores
+ * deflections and rebounds, so the extra effect comes out negative. Hand-set weights double-counted
+ * that.
+ */
+export const FITTED: ReadonlySet<string> = new Set([
+  "screen_opponent", "cross_ice_pass", "behind_net_feed", "one_timer",
+  "slot_feed", "breakaway", "deflect_off_teammate", "second_chance_scramble",
+]);
+
+/** Log-odds added at confidence 1.0. Fitted values are marked; the hand-set c1 value follows. */
 export const WEIGHTS: Readonly<Record<string, number>> = {
   // A. Goalie sight line
-  screen_opponent: 0.55,
+  screen_opponent: 1.51, // fitted (c1: 0.55)
   screen_own_defender: 0.6,
   traffic_heavy: 0.4,
   clear_sight: -0.4,
   // B. On the way to the net
   deflect_off_defender: 0.45,
-  deflect_off_teammate: 0.7,
+  deflect_off_teammate: -0.78, // fitted (c1: 0.7)
   partial_block: -0.55,
   shot_blocked_lane: -0.35,
   off_skate_or_body: 0.4,
@@ -41,11 +57,11 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   goalie_cold: 0.1,
   backup_just_in: 0.1,
   // D. Pre-shot movement
-  cross_ice_pass: 0.6,
-  one_timer: 0.35,
-  behind_net_feed: 0.45,
+  cross_ice_pass: 0.63, // fitted (c1: 0.6)
+  one_timer: 0.1, // fitted (c1: 0.35)
+  behind_net_feed: -0.03, // fitted (c1: 0.45)
   backdoor: 1.2,
-  slot_feed: 0.35,
+  slot_feed: 0.29, // fitted (c1: 0.35)
   no_pass_perimeter: -0.25,
   // E. Shooter state
   shooter_unpressured: 0.25,
@@ -57,10 +73,10 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   bouncing_puck: -0.3,
   broken_stick: -1.0,
   // F. Rare
-  breakaway: 0.9,
+  breakaway: 0.53, // fitted (c1: 0.9)
   penalty_shot: 1.4,
   delayed_penalty_extra_attacker: 0.15,
-  second_chance_scramble: 0.4,
+  second_chance_scramble: -0.35, // fitted (c1: 0.4)
   net_off_moorings: 0,
   puck_off_official: 0,
   // G. Data corrections: a quality signal, never an xG change.
