@@ -19,10 +19,10 @@
 import { EXCLUSIVE_GROUPS, featureDef } from "./vocabulary.ts";
 
 /** Bump whenever a weight changes, so rows can be told apart and recomputed. */
-export const COEFF_VERSION = "c2";
+export const COEFF_VERSION = "c3";
 
 /**
- * The eight codes whose weights are fitted rather than hand-set (c2). Source:
+ * The nine codes whose weights are fitted rather than hand-set (c3). Source:
  * results/a3z_fit_2024_no_constant/weights.csv -- a logistic regression with MoneyPuck's xG as the
  * offset, on All Three Zones 2024-25 shot tracking, which is exactly this file's formula. The rest
  * are still the hand-set priors.
@@ -31,10 +31,16 @@ export const COEFF_VERSION = "c2";
  * real-world effect: a teammate's tip does make a goal likelier, but MoneyPuck already scores
  * deflections and rebounds, so the extra effect comes out negative. Hand-set weights double-counted
  * that.
+ *
+ * odd_man_rush joined in c3. It was fitted all along but excluded from the app, because
+ * "whether it came off the rush" was listed in ALREADY_IN_MODEL -- a claim the source data does
+ * not support (see the note there). No stored row carries this code yet: the prompt forbade it
+ * until c3, so it needs a re-annotation run, not a recompute, to appear.
  */
 export const FITTED: ReadonlySet<string> = new Set([
   "screen_opponent", "cross_ice_pass", "behind_net_feed", "one_timer",
   "slot_feed", "breakaway", "deflect_off_teammate", "second_chance_scramble",
+  "odd_man_rush",
 ]);
 
 /** Log-odds added at confidence 1.0. Fitted values are marked; the hand-set c1 value follows. */
@@ -74,6 +80,7 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   broken_stick: -1.0,
   // F. Rare
   breakaway: 0.53, // fitted (c1: 0.9)
+  odd_man_rush: 1.01, // fitted (new in c3; 95% range 0.77 to 1.24, p=3.6e-17, n=466)
   penalty_shot: 1.4,
   delayed_penalty_extra_attacker: 0.15,
   second_chance_scramble: -0.35, // fitted (c1: 0.4)

@@ -58,11 +58,15 @@ FEATURES = {
     "breakaway": lambda d: d.oddman == "1 on 0",
     "deflect_off_teammate": lambda d: d.shot_type == "t",           # tip
     "second_chance_scramble": lambda d: d.shot_type == "r",         # rebound
-    # Fit only, never used in the app: the app has no odd-man-rush feature, but leaving these out
-    # would let their effect leak into the weights above (rushes often include a cross-ice pass).
+    # Outnumbered on the way in, excluding the clean 1-on-0 that "breakaway" already covers, so
+    # the two are disjoint and their weights do not overlap. Used in the app from c3 onwards: it
+    # was held back while "whether it came off the rush" sat in ALREADY_IN_MODEL, but MoneyPuck's
+    # shotRush column is empty in practice (2 of 11193 shots), so this is not double-counting.
     "odd_man_rush": lambda d: (d.oddman != "") & (d.oddman != "1 on 0"),
 }
-FIT_ONLY = {"odd_man_rush"}
+# Fitted but deliberately not copied into coefficients.ts. Empty: every feature above is in use.
+# Anything added here still belongs in FEATURES, so its effect cannot leak into the other weights.
+FIT_ONLY: set[str] = set()
 
 # Same clamp as logit() in coefficients.ts.
 P_LO, P_HI = 1e-4, 1 - 1e-4
