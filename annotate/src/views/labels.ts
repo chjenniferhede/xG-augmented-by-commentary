@@ -33,6 +33,7 @@ const LABELS: Readonly<Record<string, string>> = {
   bouncing_puck: "Bouncing puck",
   broken_stick: "Broken stick",
   breakaway: "Breakaway",
+  odd_man_rush: "Odd-man rush",
   penalty_shot: "Penalty shot",
   delayed_penalty_extra_attacker: "Extra attacker",
   second_chance_scramble: "Rebound scramble",

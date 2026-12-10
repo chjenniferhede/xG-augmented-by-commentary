@@ -62,7 +62,7 @@ export const GROUPS: readonly { key: string; label: string }[] = [
   { key: "C", label: "Goalie state" },
   { key: "D", label: "Passing before the shot" },
   { key: "E", label: "Shooter state" },
-  { key: "F", label: "Rare (breakaways, scrambles)" },
+  { key: "F", label: "Rushes and rare plays (breakaways, odd-man rushes, scrambles)" },
 ];
 
 function scaledWeights(scale: Readonly<Record<string, number>>): Record<string, number> {

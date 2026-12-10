@@ -18,7 +18,8 @@ import { serve } from "@hono/node-server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Hono } from "hono";
+import { Hono, type Context, type Next } from "hono";
+import { timingSafeEqual } from "node:crypto";
 import { assertSchema, loadEnv, query, REPO_ROOT } from "./db.ts";
 import { esc, intro, page } from "./views/layout.ts";
 import { deltaBar, featureTable, reliabilityChart, type RelBin } from "./views/charts.ts";
@@ -30,7 +31,37 @@ import { fetchGoals, GROUPS, liveCodes, refineGoals, usableFeatures, type Refine
 import { featureLabel } from "./views/labels.ts";
 import { gameLabel, type GameInfo } from "./views/gameLabel.ts";
 
+/**
+ * A shared secret, required only when the dashboard listens beyond this machine.
+ *
+ * The pages show the caption text the project keeps to itself, so binding to anything other than
+ * localhost without a gate would publish it. Checked in constant time, and accepted either as a
+ * header or as ?key= so a link can be opened on a phone.
+ */
+function gate(token: string) {
+  const expected = Buffer.from(token);
+  const ok = (given: string | undefined) => {
+    if (!given) return false;
+    const got = Buffer.from(given);
+    return got.length === expected.length && timingSafeEqual(got, expected);
+  };
+  return async (c: Context, next: Next) => {
+    const url = new URL(c.req.url);
+    if (ok(c.req.header("x-dash-key") ?? undefined) || ok(url.searchParams.get("key") ?? undefined)) {
+      return next();
+    }
+    return c.text("Not authorised. Append ?key=... or send an X-Dash-Key header.", 401);
+  };
+}
+
+loadEnv();  // the key has to be known before the routes are registered, see below
 const app = new Hono();
+
+// Registered before every route: Hono runs middleware in declaration order, so a guard added
+// after the routes guards nothing.
+const DASH_KEY = process.env.XG_DASH_KEY ?? "";
+if (DASH_KEY) app.use("*", gate(DASH_KEY));
+
 
 /**
  * The moment, embedded.
@@ -51,6 +82,25 @@ const clip = (videoId: string, atSec: number, label: string): string => {
       allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture"></iframe></div>`;
 };
 
+const fmtN = (n: number) => n.toLocaleString("en");
+
+/** Rows per page. The corpus is a couple of thousand shots, so the list has to page. */
+const PAGE = 200;
+
+/** "1-200 of 2,009", with previous/next that keep the current filters. */
+const pager = (path: string, params: URLSearchParams, page: number, total: number): string => {
+  const from = total === 0 ? 0 : page * PAGE + 1;
+  const to = Math.min((page + 1) * PAGE, total);
+  const link = (p: number, label: string, on: boolean) => {
+    if (!on) return `<span class="muted">${label}</span>`;
+    const q = new URLSearchParams(params);
+    q.set("page", String(p));
+    return `<a href="${path}?${q}">${label}</a>`;
+  };
+  return `<span class="muted at">${fmtN(from)}–${fmtN(to)} of ${fmtN(total)}</span>
+    ${link(page - 1, "‹ prev", page > 0)} ${link(page + 1, "next ›", to < total)}`;
+};
+
 const pct = (n: number | null | undefined, d = 1) =>
   n === null || n === undefined ? "–" : `${(n * 100).toFixed(d)}%`;
 const signedPts = (n: number | null | undefined) =>
@@ -66,6 +116,76 @@ const periodName = (p: number | null) =>
 const resultPill = (result: string) =>
   result === "GOAL" ? `<span class="pill goal">GOAL</span>`
     : `<span class="pill">${result === "MISS" ? "Missed net" : "Saved"}</span>`;
+
+/** What MoneyPuck recorded about a shot: the inputs its xG is built from. */
+interface MpRow {
+  mp_type: string | null; mp_dist: number | null; mp_angle: number | null;
+  mp_x: number | null; mp_y: number | null; mp_off_wing: boolean | null;
+  mp_hand: string | null; mp_goalie: string | null; mp_on_goal: boolean | null;
+  mp_rebound: boolean | null; mp_empty: boolean | null;
+  mp_last_event: string | null; mp_tsle: number | null;
+  mp_home_sk: number | null; mp_away_sk: number | null; mp_is_home: boolean | null;
+}
+
+/** How the NHL feed names the event a shot followed, in words a reader does not have to decode. */
+const LAST_EVENT: Record<string, string> = {
+  FAC: "a faceoff", HIT: "a hit", GIVE: "a giveaway", TAKE: "a takeaway",
+  BLOCK: "a blocked shot", SHOT: "a shot", MISS: "a missed shot", GOAL: "a goal",
+  PENL: "a penalty", STOP: "a stoppage", DELPEN: "a delayed penalty",
+};
+
+/**
+ * The recorded row, above the commentary it is meant to be read against.
+ *
+ * Every field here is something the annotator is explicitly told not to report (see
+ * ALREADY_IN_MODEL), so showing them is what lets a reader check that a tag earned its
+ * adjustment rather than restating the location. Rendered only when the shot matched a
+ * MoneyPuck row; the join is LEFT, so that is not guaranteed.
+ */
+function mpFacts(r: MpRow): string {
+  if (r.mp_dist === null && r.mp_angle === null && r.mp_x === null) return "";
+  const item = (k: string, v: string, off = false) =>
+    `<div><div class="k">${k}</div><div class="v${off ? " off" : ""}">${v}</div></div>`;
+  const parts: string[] = [];
+  if (r.mp_dist !== null) parts.push(item("Distance", `${r.mp_dist.toFixed(1)} ft`));
+  // Sign is which side of the ice, not a magnitude, so show it as a direction instead.
+  if (r.mp_angle !== null) {
+    const a = Math.abs(r.mp_angle).toFixed(1);
+    parts.push(item("Angle", `${a}°${r.mp_angle === 0 ? "" : r.mp_angle > 0 ? " L" : " R"}`));
+  }
+  if (r.mp_x !== null && r.mp_y !== null) parts.push(item("Location", `x ${r.mp_x}, y ${r.mp_y}`));
+  if (r.mp_type) parts.push(item("Recorded type", esc(r.mp_type)));
+  if (r.mp_hand) parts.push(item("Shoots", r.mp_hand === "L" ? "Left" : "Right"));
+  if (r.mp_off_wing !== null) {
+    parts.push(item("Wing", r.mp_off_wing ? "Off wing" : "Strong side", !!r.mp_off_wing));
+  }
+  // Strength from the shooting team's point of view, which is the way it is talked about.
+  if (r.mp_home_sk !== null && r.mp_away_sk !== null && r.mp_is_home !== null) {
+    const us = r.mp_is_home ? r.mp_home_sk : r.mp_away_sk;
+    const them = r.mp_is_home ? r.mp_away_sk : r.mp_home_sk;
+    parts.push(item("Strength", `${us}v${them}`, us !== them));
+  }
+  if (r.mp_goalie) parts.push(item("Goalie", esc(r.mp_goalie)));
+  if (r.mp_last_event) {
+    const ev = LAST_EVENT[r.mp_last_event] ?? esc(r.mp_last_event.toLowerCase());
+    parts.push(item("Came after", `${ev}${r.mp_tsle === null ? "" : `, ${r.mp_tsle}s`}`));
+  }
+  const flags = [
+    r.mp_rebound ? "rebound" : null,
+    r.mp_empty ? "empty net" : null,
+    r.mp_on_goal === false ? "did not reach the net" : null,
+  ].filter(Boolean);
+  if (flags.length) parts.push(item("Also recorded", flags.join(" · "), true));
+
+  return `
+  <div class="card" style="margin-top:8px">
+    <h2>What the data already recorded</h2>
+    <p class="lede small">MoneyPuck's chance is built from these. The annotator is told to ignore
+       every one of them, so anything the commentary is credited for below has to be something
+       this row does not contain.</p>
+    <div class="facts">${parts.join("")}</div>
+  </div>`;
+}
 
 interface ListRow {
   game_id: string; event_id: string; shooter: string | null; result: string; period: number;
@@ -307,6 +427,7 @@ app.get("/shots", async (c) => {
     { change: `abs(${dcol}) DESC`, up: `${dcol} DESC`, down: `${dcol} ASC`,
       xg: "c.x_goal DESC", time: "c.game_id, s.video_sec" }[sort] ?? `abs(${dcol}) DESC`;
 
+  const pageNo = Math.max(0, Number(c.req.query("page") ?? 0) | 0);
   const where: string[] = [];
   const params: unknown[] = [];
   if (game) { params.push(game); where.push(`c.game_id::text = $${params.length}`); }
@@ -422,9 +543,27 @@ app.get("/shot/:game/:event", async (c) => {
     video_id: string;
     attribution_confidence: number | null; commentary_quality: string | null;
     leak_note: string | null; video_time: string;
+    // The row as MoneyPuck recorded it. Shown on the page because every one of these is a thing
+    // the annotator is told not to re-report, so it is also the reader's check on what the
+    // commentary is being credited for.
+    mp_type: string | null; mp_dist: number | null; mp_angle: number | null;
+    mp_x: number | null; mp_y: number | null; mp_off_wing: boolean | null;
+    mp_hand: string | null; mp_goalie: string | null; mp_on_goal: boolean | null;
+    mp_rebound: boolean | null; mp_empty: boolean | null;
+    mp_last_event: string | null; mp_tsle: number | null;
+    mp_home_sk: number | null; mp_away_sk: number | null; mp_is_home: boolean | null;
   }>(
-    `SELECT c.*, s.shooter, s.result, s.period, s.clock, s.team, s.video_time, s.video_sec
+    `SELECT c.*, s.shooter, s.result, s.period, s.clock, s.team, s.video_time, s.video_sec,
+            sh.shot_type AS mp_type, sh.shot_distance AS mp_dist, sh.shot_angle AS mp_angle,
+            sh.x_cord_adjusted AS mp_x, sh.y_cord_adjusted AS mp_y,
+            sh.off_wing AS mp_off_wing, sh.shooter_left_right AS mp_hand,
+            sh.goalie_name_for_shot AS mp_goalie, sh.shot_was_on_goal AS mp_on_goal,
+            sh.shot_rebound AS mp_rebound, sh.shot_on_empty_net AS mp_empty,
+            sh.last_event_category AS mp_last_event, sh.time_since_last_event AS mp_tsle,
+            sh.home_skaters_on_ice AS mp_home_sk, sh.away_skaters_on_ice AS mp_away_sk,
+            sh.is_home_team AS mp_is_home
        FROM commentary_xg c JOIN shot_commentary_split s USING (game_id, event_id)
+       LEFT JOIN shots sh USING (game_id, event_id)
       WHERE c.game_id = $1 AND c.event_id = $2`,
     [c.req.param("game"), c.req.param("event")],
   );
@@ -494,6 +633,8 @@ app.get("/shot/:game/:event", async (c) => {
          <a href="${esc(r.youtube_url)}" target="_blank" rel="noreferrer">Open on YouTube ↗</a></p>
     </div>
   </div>
+
+  ${mpFacts(r)}
 
   <div class="two" style="margin-top:8px">
     <div class="card"><h2>Before the shot</h2>
@@ -923,7 +1064,8 @@ app.get("/how", async (c) => {
       freq.map((f) => ({
         label: featureLabel(f.code),
         hint: f.code === "other" ? "something else that changes the chance, described in the AI's quote"
-          : (featureDef(f.code)?.hint ?? "").replace(/\s*\(.*?\)\s*/g, " ").trim(),
+          // Prompt hints can carry instructions for the AI after " -- "; the page shows only the description.
+          : (featureDef(f.code)?.hint ?? "").split(" -- ")[0]!.replace(/\s*\(.*?\)\s*/g, " ").trim(),
         weight: WEIGHTS[f.code] ?? 0,
         fitted: FITTED.has(f.code),
         ...(HELD_AT_ZERO[f.code] ? { held: HELD_AT_ZERO[f.code] } : {}),
@@ -983,11 +1125,25 @@ app.get("/how", async (c) => {
 // Only bind a port when this file is what node was asked to run, so importing the app (a test,
 // another entry point) does not start a server as a side effect.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  loadEnv();
   await assertSchema();
   const port = Number(process.env.XG_DASH_PORT ?? 5058);
-  serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
-  console.log(`xG+ Commentary dashboard on http://127.0.0.1:${port}`);
+  // 127.0.0.1 keeps it on this machine; 0.0.0.0 opens it to the network.
+  const hostname = process.env.XG_DASH_HOST ?? "127.0.0.1";
+  const token = DASH_KEY;
+
+  if (hostname !== "127.0.0.1" && hostname !== "localhost" && !token) {
+    console.error(
+      `Refusing to listen on ${hostname} without XG_DASH_KEY.\n` +
+        "These pages show the broadcast captions, which this project keeps private.\n" +
+        "Set a key:  XG_DASH_KEY=$(openssl rand -hex 16) XG_DASH_HOST=0.0.0.0 npm run dash",
+    );
+    process.exit(1);
+  }
+  serve({ fetch: app.fetch, port, hostname });
+  const shown = hostname === "0.0.0.0" ? "<this machine's address>" : hostname;
+  console.log(
+    `Commentary-xG dashboard on http://${shown}:${port}` + (token ? `?key=${token}` : ""),
+  );
 }
 
 export default app;

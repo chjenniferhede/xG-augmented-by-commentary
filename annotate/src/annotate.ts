@@ -26,11 +26,11 @@ import { adjust, explain, COEFF_VERSION, IDENTITY_CALIBRATION, type ScoredFeatur
 
 interface Args {
   limit?: number; game?: string; redo: boolean; dryRun: boolean;
-  recompute: boolean; provider?: string; model?: string;
+  recompute: boolean; prune: boolean; provider?: string; model?: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { redo: false, dryRun: false, recompute: false };
+  const a: Args = { redo: false, dryRun: false, recompute: false, prune: false };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i + 1];
     switch (argv[i]) {
@@ -41,6 +41,7 @@ function parseArgs(argv: string[]): Args {
       case "--redo": a.redo = true; break;
       case "--dry-run": a.dryRun = true; break;
       case "--recompute": a.recompute = true; break;
+      case "--prune": a.prune = true; break;
     }
   }
   return a;
@@ -75,7 +76,7 @@ export function verifyQuotes(
   shot: ShotRow,
 ): {
   kept: ScoredFeature[];
-  rejected: { code: string; quote: string }[];
+  rejected: { code: string; reason: string }[];
   leaked: boolean;
   leakNote: string | null;
 } {
@@ -84,7 +85,19 @@ export function verifyQuotes(
     post: normalise(shot.commentary_post ?? ""),
   };
   const kept: ScoredFeature[] = [];
-  const rejected: { code: string; quote: string }[] = [];
+  const rejected: { code: string; reason: string }[] = [];
+  // MoneyPuck's abbreviations, so "BACK" is not read as disagreeing with "backhand". Without
+  // this the model corrects an abbreviation it does not recognise into the word it stands for:
+  // 13 of the first 40 shot_type_corrections were exactly that.
+  const SHOT_TYPES: Record<string, string> = {
+    BACK: "backhand", BACKHAND: "backhand",
+    DEFL: "deflected", DEFLECTED: "deflected",
+    TIP: "tip", "TIP-IN": "tip", TIPIN: "tip",
+    WRAP: "wraparound", "WRAP-AROUND": "wraparound", WRAPAROUND: "wraparound",
+    WRIST: "wrist", SLAP: "slap", SNAP: "snap",
+  };
+  const shotType = (v: string | null) => SHOT_TYPES[(v ?? "").trim().toUpperCase()] ?? null;
+
   // What each correction code claims is wrong, so its proposed value can be compared with it.
   const recorded: Record<string, string | null> = {
     shooter_correction: shot.shooter,
@@ -96,8 +109,14 @@ export function verifyQuotes(
 
   // Codes that all mean "something stopped or turned the puck before it reached the goalie".
   // The goalie doing it is the outcome of the shot, not a property of the chance.
+  // Measured on the p3 run: after the first four were guarded, the same mistake reappeared as
+  // second_chance_scramble ("Anderson on the try from Kunit", "a stop made by Anderson"). These
+  // all describe the puck being stopped or turned before it beat the goalie, so none of them
+  // may rest on the goalie's own save. Sight-line codes are deliberately absent: "a save made
+  // through the screen by Matt Murray" is a genuine screen and must survive.
   const INTERCEPTION = ["shot_blocked_lane", "partial_block",
-                        "deflect_off_defender", "deflect_off_teammate"];
+                        "deflect_off_defender", "deflect_off_teammate",
+                        "second_chance_scramble", "off_skate_or_body"];
   // Surnames survive transcription better than first names, and a short stem absorbs the usual
   // damage (Talbot -> "Talbert", so the stem "talb" still matches).
   const goalieStem = (() => {
@@ -112,21 +131,44 @@ export function verifyQuotes(
     // Anderson is the goalie and that sentence is simply a save. Telling the model who the
     // goalie is fixed its summary but not its choice of code, so the check lives here.
     if (INTERCEPTION.includes(f.code) && namesTheGoalie(f.quote)) {
-      rejected.push({ code: f.code, quote: `names the goalie (${shot.goalie}); that is a save` });
+      rejected.push({ code: f.code, reason: `names the goalie (${shot.goalie}); that is a save` });
       continue;
     }
+    // The xG model already knows a tip or a deflection from the shot type, so reporting one
+    // again adds the heaviest positive weight in the table to a chance that already has it.
+    // 34 of the first 57 were on shots MoneyPuck records as TIP or DEFL.
+    if (f.code === "deflect_off_teammate") {
+      const t = shotType(shot.shot_type);
+      if (t === "tip" || t === "deflected") {
+        rejected.push({ code: f.code, reason: `already recorded as ${shot.shot_type}` });
+        continue;
+      }
+    }
+
+    if (f.code === "shot_type_correction" && f.corrected_value) {
+      const proposed = shotType(f.corrected_value);
+      if (!proposed) {
+        rejected.push({ code: f.code, reason: `"${f.corrected_value}" is not a shot type` });
+        continue;
+      }
+      if (proposed === shotType(shot.shot_type)) {
+        rejected.push({ code: f.code, reason: `${f.corrected_value} is what ${shot.shot_type} means` });
+        continue;
+      }
+    }
+
     if (f.code in recorded) {
       // Two ways a "correction" turns out to be nothing. One: it never says what the value
       // should be, so it is a suspicion rather than a finding. Two -- much the commoner, once
       // the roster is in the prompt -- it decodes a mangled transcription back to the player
       // already recorded ("Benino" -> Nick Bonino) and files that agreement as a correction.
       if (!f.corrected_value) {
-        rejected.push({ code: f.code, quote: "no corrected_value given" });
+        rejected.push({ code: f.code, reason: "no corrected_value given" });
         continue;
       }
       const was = recorded[f.code];
       if (was && sameName(f.corrected_value, was)) {
-        rejected.push({ code: f.code, quote: `agrees with the data (${was})` });
+        rejected.push({ code: f.code, reason: `agrees with the data (${was})` });
         continue;
       }
     }
@@ -140,7 +182,7 @@ export function verifyQuotes(
         quote: f.quote, correctedValue: f.corrected_value,
       });
     } else {
-      rejected.push({ code: f.code, quote: f.quote });
+      rejected.push({ code: f.code, reason: `quote not in the commentary: "${f.quote.slice(0, 60)}"` });
     }
   }
   // Hold outcome_leaked to the same standard as a feature. Measured over the first 237 shots,
@@ -349,10 +391,73 @@ const runningAsScript = (url: string): boolean => {
   return !!entry && url === pathToFileURL(entry).href;
 };
 
+/**
+ * Re-apply the verification rules to features already stored, without calling the model.
+ *
+ * Every feature keeps the words it was drawn from, and the shot facts it should have been
+ * checked against are in the warehouse, so a rule added after a run can be enforced on that
+ * run's output for nothing. That matters when a pass over the whole corpus costs real money:
+ * a new guard should not mean paying to annotate everything again.
+ */
+async function prune(): Promise<void> {
+  const rows = await query<{
+    game_id: string; event_id: string; x_goal: number; relevance: number;
+    features: ScoredFeature[]; commentary_pre: string | null; commentary_post: string | null;
+    shooter: string | null; shot_type: string | null; goalie: string | null;
+  }>(
+    `SELECT c.game_id, c.event_id, c.x_goal, c.relevance, c.features,
+            c.commentary_pre, c.commentary_post,
+            sh.shooter_name AS shooter, sh.shot_type, sh.goalie_name_for_shot AS goalie
+       FROM commentary_xg c JOIN shots sh USING (game_id, event_id)
+      WHERE jsonb_array_length(c.features) > 0`,
+  );
+  console.log(`Re-checking the features of ${rows.length} annotated shots (no model calls)...`);
+
+  const dropped = new Map<string, number>();
+  let changed = 0, removed = 0;
+  for (const r of rows) {
+    const shot = {
+      commentary_pre: r.commentary_pre, commentary_post: r.commentary_post,
+      shooter: r.shooter, shot_type: r.shot_type, goalie: r.goalie,
+    } as ShotRow;
+    const asAnnotation = {
+      features: (r.features ?? []).map((f) => ({
+        code: f.code, confidence: f.confidence, source: f.source, quote: f.quote,
+        corrected_value: f.correctedValue ?? null,
+      })),
+    } as ShotAnnotation;
+
+    const { kept, rejected } = verifyQuotes(asAnnotation, shot);
+    if (rejected.length === 0) continue;
+    for (const d of rejected) dropped.set(d.code, (dropped.get(d.code) ?? 0) + 1);
+    removed += rejected.length;
+    changed++;
+
+    const pre = adjust(r.x_goal ?? 0, kept.filter((f) => f.source === "pre"), r.relevance ?? 0);
+    const full = adjust(r.x_goal ?? 0, kept, r.relevance ?? 0);
+    await query(
+      `UPDATE commentary_xg SET features = $3, xg_adjusted_pre = $4, xg_adjusted_full = $5,
+              delta_pre = $6, delta_full = $7, explanation = $8
+        WHERE game_id = $1 AND event_id = $2`,
+      [r.game_id, r.event_id, JSON.stringify(kept), pre.xgAdjusted, full.xgAdjusted,
+       pre.delta, full.delta, explain(full)],
+    );
+  }
+  console.log(`Removed ${removed} features from ${changed} shots:`);
+  for (const [code, n] of [...dropped].sort((a, b) => b[1] - a[1])) console.log(`  ${code.padEnd(26)} ${n}`);
+  console.log("Run `make calibrate` afterwards: the totals have moved.");
+}
+
 async function main(): Promise<void> {
   loadEnv();
   const args = parseArgs(process.argv.slice(2));
   await assertSchema();
+
+  if (args.prune) {
+    await prune();
+    await close();
+    return;
+  }
 
   if (args.recompute) {
     await recompute();
@@ -424,7 +529,7 @@ async function main(): Promise<void> {
         if (leaked) stats.leaked++;
         if (ann.relevance >= 0.3) stats.relevant++;
         for (const r of rejected) {
-          console.warn(`  dropped ${r.code}: quote not in commentary -- "${r.quote.slice(0, 60)}"`);
+          console.warn(`  dropped ${r.code}: ${r.reason.slice(0, 90)}`);
         }
         // One call covers the whole cluster, so split its usage across the shots it produced.
         // Storing the full figure on each row made SUM(tokens_in) overstate real usage by ~47%.

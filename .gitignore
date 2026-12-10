@@ -1,6 +1,11 @@
 # All data (raw downloads, databases, logs) lives under data/ or $XG_DATA_DIR, never in git.
 data/
 .env
+# Any copy of the environment file: these hold live database and API credentials.
+.env.*
+!.env.example
+env.txt
+*env*.txt
 *.sqlite
 __pycache__/
 node_modules/
