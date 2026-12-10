@@ -110,6 +110,14 @@ tbody tr:hover { background: rgba(91,184,255,0.04); }
 .clip iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .at { font-variant-numeric: tabular-nums; }
 
+/* Compact fact row -- the recorded data a shot arrives with, read not scanned, so it stays
+   one line of small pairs rather than the big .tile treatment used for headline numbers. */
+.facts { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 2px 0 0; }
+.facts .k { font-size: 11px; color: var(--muted); font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.07em; }
+.facts .v { font-size: 14.5px; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.facts .v.off { color: var(--amber); }
+
 /* Tiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }

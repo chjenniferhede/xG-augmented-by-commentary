@@ -2,8 +2,10 @@
  * What commentary can tell us about a shot that MoneyPuck's xG does not already know.
  *
  * MoneyPuck's model is built on the NHL's public play-by-play: location, angle, shot type,
- * rebound (<3 s) and rush flags, strength state, empty net, score differential. Re-encoding any
- * of that here would double-count it and make the adjustment worse, so none of it appears below.
+ * rebound (<3 s), strength state, empty net, score differential. Re-encoding any of that here
+ * would double-count it and make the adjustment worse, so none of it appears below. Its rush
+ * flag is the exception -- see ALREADY_IN_MODEL: the column is empty in practice, so an odd-man
+ * rush is something the model genuinely cannot see.
  * What the public feed has never had -- and what broadcasters say out loud -- is whether the
  * goalie could see the puck, what happened to it on the way, where the goalie was, how the puck
  * got to the shooter, and what state the shooter was in. That is groups A-E.
@@ -92,6 +94,8 @@ export const FEATURES: readonly FeatureDef[] = [
   // F. Rare situations -- emit only when they actually occur.
   { code: "breakaway", group: "F", polarity: "positive",
     hint: "clean break with no defender between shooter and goalie" },
+  { code: "odd_man_rush", group: "F", polarity: "positive",
+    hint: "attackers outnumbered defenders on the way in ('two on one', 'three on two', 'odd man rush') -- NOT a plain rush up the ice, and NOT a clean breakaway (use breakaway for that)" },
   { code: "penalty_shot", group: "F", polarity: "positive", hint: "an awarded penalty shot" },
   { code: "delayed_penalty_extra_attacker", group: "F", polarity: "positive",
     hint: "delayed penalty, goalie pulled for a sixth attacker" },
@@ -133,14 +137,29 @@ export const EXCLUSIVE_GROUPS: readonly (readonly string[])[] = [
   ["cross_ice_pass", "no_pass_perimeter"],
   ["slot_feed", "no_pass_perimeter"],
   ["behind_net_feed", "no_pass_perimeter"],
+  // A3Z fits these two as disjoint (oddman == "1 on 0" vs oddman set to anything else), so the
+  // weights are only valid if a shot counts as one or the other, never both.
+  ["breakaway", "odd_man_rush"],
 ];
 
-/** What MoneyPuck already encodes. Named in the prompt so the model does not re-report it. */
+/**
+ * What MoneyPuck already encodes. Named in the prompt so the model does not re-report it.
+ *
+ * "Whether it came off the rush" used to be on this list, and it is why odd_man_rush was fit but
+ * never used in the app. The data does not support it: MoneyPuck's own `shotRush` column is 1 on
+ * 2 of the 11193 shots in data/raw/moneypuck (0.018%), i.e. effectively empty, and A3Z measures
+ * odd_man_rush at +1.01 log-odds (p=3.6e-17, n=466) on top of MoneyPuck -- the largest effect in
+ * the fit. A numerical advantage on the way in is therefore NOT double-counting.
+ *
+ * What is still excluded is the plain fact of a rush: MoneyPuck does carry speed, time and
+ * distance from the previous event, so "he carried it up the ice" adds nothing. It is the
+ * outnumbering that the model cannot see.
+ */
 export const ALREADY_IN_MODEL = [
   "shot distance and angle",
   "shot type (wrist/slap/snap/backhand/tip-in/deflected/wrap-around)",
   "whether it was a rebound (within 3 s of a previous shot)",
-  "whether it came off the rush",
+  "the speed and timing of the carry up the ice (but NOT whether the attackers outnumbered the defenders -- report that as odd_man_rush)",
   "strength state (power play, penalty kill, 4-on-4)",
   "empty net",
   "score and period",
