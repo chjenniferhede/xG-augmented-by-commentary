@@ -23,7 +23,7 @@ import { assertSchema, loadEnv, query, REPO_ROOT } from "./db.ts";
 import { esc, intro, page } from "./views/layout.ts";
 import { deltaBar, featureTable, reliabilityChart, type RelBin } from "./views/charts.ts";
 import { chips } from "./views/chips.ts";
-import { COEFF_VERSION, FITTED, logit, sigmoid, WEIGHTS } from "./coefficients.ts";
+import { COEFF_VERSION, FITTED, HELD_AT_ZERO, logit, sigmoid, WEIGHTS } from "./coefficients.ts";
 import { featureDef, FEATURES } from "./vocabulary.ts";
 import type { ScoredFeature } from "./coefficients.ts";
 import { fetchGoals, GROUPS, liveCodes, refineGoals, usableFeatures, type RefinedGoal } from "./goals.ts";
@@ -220,7 +220,7 @@ app.get("/", async (c) => {
       <div class="tiles">
         ${pick("screen_opponent", "Screened goalie")}
         ${pick("cross_ice_pass", "Cross-ice pass")}
-        ${pick("one_timer", "One-timer")}
+        ${pick("breakaway", "Breakaway")}
         <div class="tile"><div class="k">Adding those details</div>
           <div class="v" style="color:var(--up)">${better.toFixed(0)}% less error</div>
           <div class="sub">than MoneyPuck alone, on games held back for testing (log loss)</div></div>
@@ -300,6 +300,7 @@ app.get("/shots", async (c) => {
   const sort = c.req.query("sort") ?? "change";
   const game = c.req.query("game") ?? "";
   const show = c.req.query("show") ?? "changed";
+  const search = (c.req.query("q") ?? "").trim();
   const pre = show === "pre";
   const dcol = pre ? "c.delta_pre" : "c.delta_full";
   const order =
@@ -315,6 +316,11 @@ app.get("/shots", async (c) => {
                          WHERE f->>'code' = ANY($${params.length})${pre ? " AND f->>'source' = 'pre'" : ""})`);
   }
   if (show === "goals") where.push("s.goal");
+  if (search) {
+    // Same matching as the Goals search: part of the shooter's name, the team, or the game id.
+    params.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+    where.push(`concat_ws(' ', s.shooter, s.team, c.game_id::text) ILIKE $${params.length}`);
+  }
 
   const rows = await query<ListRow>(
     `${SEQ_CTE}
@@ -360,7 +366,9 @@ app.get("/shots", async (c) => {
       ${opt("change", "Biggest change", sort)}${opt("up", "Most raised", sort)}${opt("down", "Most lowered", sort)}
       ${opt("xg", "Best chance (MoneyPuck)", sort)}${opt("time", "In game order", sort)}
     </select>
-    <noscript><button type="submit">Apply</button></noscript>
+    <input type="search" name="q" value="${esc(search)}" placeholder="Search a player or team" aria-label="Search shots">
+    <button type="submit">Search</button>
+    ${search ? `<a href="/shots?${new URLSearchParams({ show, game, sort }).toString()}">Clear</a>` : ""}
     <span class="muted small">${rows.length === 300 ? "Top 300" : rows.length} shot${rows.length === 1 ? "" : "s"}</span>
   </form>
   ${pre ? `<p class="g-banner" style="margin-bottom:14px">Showing only what was said <strong>before</strong> the puck was shot.
@@ -770,9 +778,9 @@ app.get("/goals", async (c) => {
   </div>
   <details class="more card">
     <summary>About these numbers</summary>
-    <p class="small">Changes are in percentage points. Eight tags (screens, passes, one-timers, breakaways,
-       tips, rebounds) use weights fitted on All Three Zones' hand-tracked data; the rest are hand-set
-       starting values (weights ${COEFF_VERSION}). See <a href="/how">How it works</a>. This page shows how the commentary <em>re-orders</em> goals; whether the new
+    <p class="small">Changes are in percentage points. Five tags (screens, cross-ice passes, passes into the slot,
+       breakaways, rebound scrambles) use weights fitted on All Three Zones' hand-tracked data; three more
+       were measured but are held at 0 for now; the rest are hand-set starting values (weights ${COEFF_VERSION}). See <a href="/how">How it works</a>. This page shows how the commentary <em>re-orders</em> goals; whether the new
        order is better needs an outside reference. Reproduce with <code>make goals</code>.</p>
   </details>`;
   return c.html(page("Goals", "/goals", body));
@@ -796,8 +804,10 @@ function checkStrip(mp: number, actual: number, adj: number, max: number, width 
 }
 
 app.get("/how", async (c) => {
-  const [agg] = await query<{ n: number; moved: number; moved_pre: number }>(
+  const [agg] = await query<{ n: number; moved: number; moved_pre: number; games: number; playoff: number }>(
     `SELECT COUNT(*)::int AS n,
+            COUNT(DISTINCT c.game_id)::int AS games,
+            COUNT(DISTINCT c.game_id) FILTER (WHERE substr(c.game_id::text, 5, 2) = '03')::int AS playoff,
             COUNT(*) FILTER (WHERE ${MOVED})::int AS moved,
             COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
                    WHERE f->>'source' = 'pre' AND f->>'code' = ANY($1)))::int AS moved_pre
@@ -861,7 +871,8 @@ app.get("/how", async (c) => {
       ${mpAll && adjAll ? `<p style="margin:14px 0 0">Across all test shots, prediction error (log loss) falls from
         <strong>${mpAll.logloss.toFixed(3)}</strong> with MoneyPuck alone to <strong style="color:var(--up)">${adjAll.logloss.toFixed(3)}</strong>
         with the details added. Lower is better.</p>` : ""}
-      <p class="muted small" style="margin:8px 0 0">These are the weights the app now uses for these eight tags. The details here
+      <p class="muted small" style="margin:8px 0 0">The app uses these fitted weights, except three it holds at 0: one-timers and passes from behind the net
+        (the fit found no clear effect) and tips by a teammate (on hold while we fix how tips are matched). The details here
         come from human trackers, not from our AI reading the commentary: it shows the details are worth adding, and how well
         the AI picks them up from commentary is the next thing to measure.
         Fit by our team on 2024-25 data. Shot tracking by All Three Zones (Corey Sznajder), shared with us privately.</p>
@@ -915,6 +926,7 @@ app.get("/how", async (c) => {
           : (featureDef(f.code)?.hint ?? "").replace(/\s*\(.*?\)\s*/g, " ").trim(),
         weight: WEIGHTS[f.code] ?? 0,
         fitted: FITTED.has(f.code),
+        ...(HELD_AT_ZERO[f.code] ? { held: HELD_AT_ZERO[f.code] } : {}),
         pre: f.pre,
         post: f.post,
       })),
@@ -929,12 +941,16 @@ app.get("/how", async (c) => {
         the play (the pass, the screen), never whether it went in.</li>
       <li><strong style="color:var(--ink)">Commentary isn't always about the shot.</strong> When the broadcasters are
         talking about something else, the adjustment is scaled down or skipped.</li>
-      <li><strong style="color:var(--ink)">Eight tags use fitted weights; the rest are still our starting guesses.</strong>
-        All Three Zones tracks screens, passes, one-timers, breakaways, tips and rebounds, so those are measured. Tags like
+      <li><strong style="color:var(--ink)">Five tags use fitted weights; the rest are still our starting guesses.</strong>
+        All Three Zones tracks screens, passes, one-timers, breakaways, tips and rebounds, so those were measured.
+        One-timers and passes from behind the net showed no clear effect, so they count for 0. Tags like
         "goalie out of position" aren't tracked, so their weights are still set by hand.</li>
-      <li><strong style="color:var(--ink)">A fitted weight is on top of MoneyPuck.</strong> Tips by a teammate and rebound
-        scrambles come out negative: they do lead to goals, but MoneyPuck already gives them credit, so adding more would double-count.</li>
-      <li><strong style="color:var(--ink)">A sample, not a season.</strong> ${agg ? "30" : ""} games, mostly playoffs, so
+      <li><strong style="color:var(--ink)">A fitted weight is on top of MoneyPuck.</strong> Rebound scrambles come out
+        negative: they do lead to goals, but MoneyPuck already gives rebounds credit, so adding more would double-count.</li>
+      <li><strong style="color:var(--ink)">Tips by a teammate are on hold.</strong> On a tip, the two datasets often credit
+        different players, so many tips didn't match up and the fitted weight may reflect that rather than hockey. It counts
+        for 0 until the matching is fixed.</li>
+      <li><strong style="color:var(--ink)">A sample, not a season.</strong> ${agg?.games ?? 0} games, ${agg?.playoff ?? 0} of them playoffs, so
         rare tags have only a handful of examples.</li>
     </ul>
   </div>
