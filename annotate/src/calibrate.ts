@@ -64,6 +64,19 @@ async function main(): Promise<void> {
   const alpha = fitZeroSumAlpha(baseLogits, preShifts, targetSum);
   const beta = 1;
 
+  /*
+   * The replay-inclusive column needs its own intercept. The full shifts are several times the
+   * pre-shot ones, so `alpha` -- sized to offset the small shifts -- leaves the big ones almost
+   * untouched and the total drifts above the baseline. Fitting a second intercept against the
+   * same target is what makes xg_adjusted_full sum back to MoneyPuck's, the way the pre column
+   * already does. Everything scored below still uses `alpha` and the pre-shot shifts: this one
+   * never touches the validated number.
+   */
+  const fullShifts = rows.map((r) =>
+    adjust(r.x_goal ?? 0, (r.features ?? []), r.relevance ?? 0).shift,
+  );
+  const alphaFull = fitZeroSumAlpha(baseLogits, fullShifts, targetSum);
+
   const base: Scored[] = rows.map((r) => ({ p: r.x_goal ?? 0, goal: !!r.goal }));
   const adj: Scored[] = rows.map((r, i) => ({
     p: sigmoid(alpha + beta * (baseLogits[i] ?? 0) + (preShifts[i] ?? 0)),
@@ -79,6 +92,11 @@ async function main(): Promise<void> {
   console.log(`${moved} shots (${((100 * moved) / rows.length).toFixed(0)}%) had a pre-shot adjustment; the rest are unchanged.`);
   console.log(`Zero-sum intercept alpha = ${alpha.toFixed(4)} (beta fixed at ${beta}).`);
   console.log(`  sum xG  baseline ${targetSum.toFixed(2)}  adjusted ${adj.reduce((s, r) => s + r.p, 0).toFixed(2)}  actual goals ${nGoals}`);
+  const fullSum = baseLogits.reduce((s, z, i) => s + sigmoid(alphaFull + z + (fullShifts[i] ?? 0)), 0);
+  console.log(`Replay-inclusive intercept alpha_full = ${alphaFull.toFixed(4)}.`);
+  console.log(`  sum xG  baseline ${targetSum.toFixed(2)}  adjusted ${fullSum.toFixed(2)} (was ` +
+    `${baseLogits.reduce((s, z, i) => s + sigmoid(alpha + z + (fullShifts[i] ?? 0)), 0).toFixed(2)} ` +
+    `under the pre-shot intercept)`);
   console.log(`\n  ${pad("metric", 12)} ${pad("MoneyPuck", 11)} ${pad("adjusted", 11)} verdict`);
   for (const [name, b, a] of [["Brier", bBase, bAdj], ["log loss", lBase, lAdj]] as const) {
     const better = a < b;
@@ -110,17 +128,18 @@ async function main(): Promise<void> {
 
   const version = `cal-${new Date().toISOString().slice(0, 10)}-${COEFF_VERSION}`;
   await query(
-    `INSERT INTO calibrations (calib_version, alpha, beta, n_shots, n_goals, brier_base, brier_adj,
-                               logloss_base, logloss_adj, reliability, coeff_version, notes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    `INSERT INTO calibrations (calib_version, alpha, alpha_full, beta, n_shots, n_goals, brier_base,
+                               brier_adj, logloss_base, logloss_adj, reliability, coeff_version, notes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      ON CONFLICT (calib_version) DO UPDATE SET
-       alpha=EXCLUDED.alpha, beta=EXCLUDED.beta, n_shots=EXCLUDED.n_shots, n_goals=EXCLUDED.n_goals,
+       alpha=EXCLUDED.alpha, alpha_full=EXCLUDED.alpha_full,
+       beta=EXCLUDED.beta, n_shots=EXCLUDED.n_shots, n_goals=EXCLUDED.n_goals,
        brier_base=EXCLUDED.brier_base, brier_adj=EXCLUDED.brier_adj,
        logloss_base=EXCLUDED.logloss_base, logloss_adj=EXCLUDED.logloss_adj,
        reliability=EXCLUDED.reliability, created_at=now()`,
-    [version, alpha, beta, rows.length, nGoals, bBase, bAdj, lBase, lAdj,
+    [version, alpha, alphaFull, beta, rows.length, nGoals, bBase, bAdj, lBase, lAdj,
      JSON.stringify(bins), COEFF_VERSION,
-     `${moved} of ${rows.length} shots adjusted; zero-sum against the MoneyPuck total`],
+     `${moved} of ${rows.length} shots adjusted; both columns zero-sum against the MoneyPuck total`],
   );
   // Apply the fitted intercept to the stored rows. Without this the calibration exists only in
   // the calibrations table while the dashboard keeps summing uncalibrated numbers -- and the
@@ -128,11 +147,13 @@ async function main(): Promise<void> {
   const all = await query<Row>(
     `SELECT game_id, event_id, x_goal, NULL::boolean AS goal, features, relevance FROM commentary_xg`,
   );
-  const calib = { alpha, beta, version };
+  // Each column gets the intercept fitted for its own shifts, so both sum back to the baseline.
+  const calibPre = { alpha, beta, version };
+  const calibFull = { alpha: alphaFull, beta, version };
   for (const r of all) {
     const feats = (r.features ?? []) as ScoredFeature[];
-    const pre = adjust(r.x_goal ?? 0, feats.filter((f) => f.source === "pre"), r.relevance ?? 0, calib);
-    const full = adjust(r.x_goal ?? 0, feats, r.relevance ?? 0, calib);
+    const pre = adjust(r.x_goal ?? 0, feats.filter((f) => f.source === "pre"), r.relevance ?? 0, calibPre);
+    const full = adjust(r.x_goal ?? 0, feats, r.relevance ?? 0, calibFull);
     await query(
       `UPDATE commentary_xg
           SET xg_adjusted_pre = $3, xg_adjusted_full = $4,

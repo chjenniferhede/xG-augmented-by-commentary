@@ -5,6 +5,7 @@ Usage: .venv/bin/python dashboard/app.py      then open http://127.0.0.1:5057
 Binds to 127.0.0.1 only.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +36,66 @@ MODES = {
     "transcripts": ["--max-align", "0"],   # discovery + captions + MoneyPuck data, no frame reads
     "full": [],                            # also aligns up to 3 games
 }
+
+# The annotator is a separate program (Node, in annotate/) and costs money per run, so it gets its
+# own trigger, its own lock and its own log rather than riding on the pipeline's.
+#
+#   new   annotate only shots with no row yet -- incremental, the everyday action
+#   redo  re-annotate every shot -- needed after the vocabulary, prompt or weights change, because
+#         a stored row carries the features the prompt of the day allowed (c3 added odd_man_rush,
+#         which no earlier row can contain). Overwrites 'features' for every shot.
+ANNOTATE_MODES = {"new": [], "redo": ["--redo"]}
+ANNOTATE_LOCK = paths.DB_DIR / "annotate.lock"
+# Measured over a full --redo at c3: 3,022 shots -> 1,993 requests, 4.97M tokens, 42 minutes.
+TOKENS_PER_SHOT = 1645
+SECONDS_PER_SHOT = 0.83
+
+
+def annotating() -> int | None:
+    """The pid of a live annotation run started from here, or None.
+
+    A pid file rather than the pipeline's flock, because the thing holding the lock would have to
+    be the Node process and it knows nothing about this dashboard. A stale pid (the run finished,
+    or the machine restarted) reads as free, so a crash cannot wedge the buttons. Limitation worth
+    knowing: a run started by hand in a terminal is invisible here, so the UI says so.
+    """
+    try:
+        pid = int(ANNOTATE_LOCK.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    try:
+        os.kill(pid, 0)  # signal 0 only tests that the process is still there
+    except OSError:
+        return None
+    return pid
+
+
+def annotate_counts(w) -> dict:
+    """How many shots each button would send, mirroring fetchShots() in annotate/src/db.ts."""
+    if w is None:
+        return {}
+    joins = ("FROM shot_commentary_split s JOIN shots sh USING (game_id, event_id) "
+             "LEFT JOIN commentary_xg a USING (game_id, event_id) "
+             "WHERE s.commentary_pre IS NOT NULL")
+    total = w.execute(f"SELECT COUNT(*) {joins}").fetchone()[0]
+    pending = w.execute(f"SELECT COUNT(*) {joins} AND a.game_id IS NULL").fetchone()[0]
+    return {"total": total, "pending": pending}
+
+
+def spawn_annotate(args: list[str]) -> Path:
+    """Start the annotator detached, logging to data/logs, and record its pid. Returns the log."""
+    paths.LOGS.mkdir(parents=True, exist_ok=True)
+    log = paths.LOGS / f"annotate-{time.strftime('%Y%m%d-%H%M%S')}.log"
+    with open(log, "w") as out:
+        p = subprocess.Popen(
+            ["npm", "--prefix", "annotate", "run", "annotate", "--", *args],
+            cwd=paths.ROOT, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+    ANNOTATE_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    ANNOTATE_LOCK.write_text(str(p.pid))
+    _spawned[:] = [q for q in _spawned if q.poll() is None] + [p]
+    time.sleep(1.0)  # let it start, so the page comes back showing a run in progress
+    return log
 
 # Sidebar folders of the video browser, in pipeline order: (key, label, states).
 FOLDERS = [
@@ -133,10 +194,13 @@ def index():
             # shots placed in a video whose alignment passed (the rows of shot_commentary)
             "aligned_shots": w.execute("SELECT COUNT(*) FROM shot_commentary").fetchone()[0],
         }
+    counts = annotate_counts(w)
     return render_template(
         "index.html", runs=runs, queue=queue, usage=youtube_usage(), running=pipeline.is_running(),
         cooldown=cooldown_text(), block_reason=ops.kv_get("last_block_reason"), warehouse=totals,
         budget=ratelimit.RUN_BUDGET, full_scan_done=ops.kv_get("discover_full_scan_done") == "1",
+        annotate=counts, annotating=annotating(),
+        annotate_cost=lambda n: (n * TOKENS_PER_SHOT / 1e6, round(n * SECONDS_PER_SHOT / 60)),
     )
 
 
@@ -291,6 +355,31 @@ def start_run():
         return redirect(url_for("index"))
     spawn("run", *MODES[mode])
     flash(f"Started a {mode} run.")
+    return redirect(url_for("index"))
+
+
+@app.post("/annotate")
+def start_annotation():
+    """Send shots to the LLM. Costs real money per shot, so both modes are confirmed and guarded."""
+    mode = request.form.get("mode", "new")
+    if mode not in ANNOTATE_MODES:
+        abort(400)
+    live = annotating()
+    if live:
+        flash(f"An annotation run is already going (pid {live}); wait for it to finish.")
+        return redirect(url_for("index"))
+
+    counts = annotate_counts(warehouse())
+    n = counts.get("total" if mode == "redo" else "pending", 0)
+    if not n:
+        flash("Nothing to annotate: every shot already has a row. Use re-annotate to redo them.")
+        return redirect(url_for("index"))
+
+    log = spawn_annotate(ANNOTATE_MODES[mode])
+    what = f"Re-annotating all {n:,} shots" if mode == "redo" else f"Annotating {n:,} new shots"
+    flash(f"{what} (~{n * TOKENS_PER_SHOT / 1e6:.1f}M tokens, ~{round(n * SECONDS_PER_SHOT / 60)} min). "
+          f"It keeps going if you close this page; progress is in {log.name}. "
+          f"Run `make calibrate` when it finishes: the totals will have moved.")
     return redirect(url_for("index"))
 
 

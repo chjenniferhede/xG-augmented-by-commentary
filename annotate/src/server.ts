@@ -563,6 +563,21 @@ app.get("/shot/:game/:event", async (c) => {
   if (!r) return c.html(page("Not found", "", `<p class="empty">We don't have that shot. <a href="/shots">Back to the explorer</a></p>`), 404);
   const gi = (await gameMap()).get(String(r.game_id));
 
+  /*
+   * For a goal, the number shown here is the goals model's, so that clicking a row on /goals
+   * does not change the figure. They are not the same quantity: refineGoals holds the total of
+   * all 214 goals at MoneyPuck's, so a goal's refined chance depends on the whole set and comes
+   * out of a rebalance fitted across goals alone (alpha ~= -0.35). The stored xg_adjusted_full
+   * balances across all 3022 shots instead (alpha_full, since 0007), and goals are the subset the
+   * commentary raises most, so within the goals it still totals above the baseline. Neither is
+   * wrong; they answer different questions. The goals page is what a reader arrives from, so its
+   * figure is the one shown here and the stored one moves into the details.
+   */
+  const goalsRes = r.result === "GOAL" ? refineGoals(await fetchGoals()) : undefined;
+  const refined = goalsRes?.goals.find((g) =>
+    String(g.goal.game_id) === String(r.game_id) && String(g.goal.event_id) === String(r.event_id));
+  const xgShown = refined ? refined.xgRefined : r.xg_adjusted_full;
+
   // The other shots in the same scramble, so a near-identical timestamp is explained in place.
   const neighbours = await query<{
     game_id: string; event_id: string; shooter: string | null; result: string; video_sec: number;
@@ -583,7 +598,7 @@ app.get("/shot/:game/:event", async (c) => {
     return out;
   };
 
-  const d = r.delta_full;
+  const d = xgShown - r.x_goal;
   const tags = chips(r.features);
   const quality: Record<string, string> = {
     clear: "Clearly about this shot", noisy: "About this shot, mixed with other talk",
@@ -601,7 +616,7 @@ app.get("/shot/:game/:event", async (c) => {
         <div class="compare" style="margin-top:0">
           <div><div class="n base">${pct(r.x_goal)}</div><div class="lab">MoneyPuck chance</div></div>
           <div class="arrow">→</div>
-          <div><div class="n ${Math.abs(d) < 0.0005 ? "base" : d > 0 ? "up" : "down"}">${pct(r.xg_adjusted_full)}</div>
+          <div><div class="n ${Math.abs(d) < 0.0005 ? "base" : d > 0 ? "up" : "down"}">${pct(xgShown)}</div>
                <div class="lab">With commentary</div></div>
           <div><div class="g-delta ${Math.abs(d) < 0.0005 ? "flat" : d > 0 ? "up" : "down"}">${signedPts(d)} pts</div>
                <div class="lab">&nbsp;</div></div>
@@ -640,6 +655,15 @@ app.get("/shot/:game/:event", async (c) => {
   <details class="more card">
     <summary>Technical details</summary>
     <table class="small">
+      ${refined ? `
+      <tr><td class="muted">How this number is normalised</td><td>Against all ${fmt(goalsRes!.goals.length)} goals,
+        so their total stays at MoneyPuck's. This goal's own features move it by
+        ${signedPts(sigmoid(logit(refined.xgBase) + refined.featureShift) - refined.xgBase)} pts; sharing the
+        fixed total moves every goal by a further ${signedPts(sigmoid(logit(refined.xgBase) + refined.rebalance) - refined.xgBase)} pts.</td></tr>
+      <tr><td class="muted">Same shot, normalised across all shots instead</td><td>${pct(r.xg_adjusted_full)}
+        (${signedPts(r.delta_full)} pts) — the stored figure, shown on the shot explorer. Both numbers hold a
+        total; they just hold a different one. That one balances across every shot, and goals are the shots
+        the commentary raises most, so inside the goals alone it sits above the baseline.</td></tr>` : ""}
       <tr><td class="muted">Chance using only what was said before the shot</td><td>${pct(r.xg_adjusted_pre)} (${signedPts(r.delta_pre)} pts)</td></tr>
       <tr><td class="muted">How well the commentary matched this shot</td><td>${esc(quality[r.commentary_quality ?? ""] ?? r.commentary_quality ?? "–")}
         (relevance ${r.relevance?.toFixed(2) ?? "–"})</td></tr>

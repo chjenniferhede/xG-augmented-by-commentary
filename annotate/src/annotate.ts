@@ -264,11 +264,19 @@ function buildRow(
 async function recompute(): Promise<void> {
   // Carry the stored calibration forward. Re-scoring with the identity would silently strip the
   // fitted intercept off every row and leave the totals no longer matching the baseline.
-  const [cal] = await query<{ calib_version: string; alpha: number; beta: number }>(
-    `SELECT calib_version, alpha, beta FROM calibrations ORDER BY created_at DESC LIMIT 1`,
+  const [cal] = await query<{
+    calib_version: string; alpha: number; alpha_full: number | null; beta: number;
+  }>(
+    `SELECT calib_version, alpha, alpha_full, beta FROM calibrations ORDER BY created_at DESC LIMIT 1`,
   );
+  // Each stored column has its own intercept: `alpha` was fitted on pre-shot shifts, alpha_full on
+  // the replay-inclusive ones. Using one for both is what used to inflate xg_adjusted_full. Rows
+  // calibrated before alpha_full existed have NULL there, so fall back to the old behaviour.
   const calib = cal
     ? { alpha: cal.alpha, beta: cal.beta, version: cal.calib_version }
+    : IDENTITY_CALIBRATION;
+  const calibFull = cal
+    ? { alpha: cal.alpha_full ?? cal.alpha, beta: cal.beta, version: cal.calib_version }
     : IDENTITY_CALIBRATION;
 
   const rows = await query<{
@@ -279,7 +287,8 @@ async function recompute(): Promise<void> {
              outcome_leaked, leak_note, commentary_pre, commentary_post FROM commentary_xg`);
   console.log(
     `Re-scoring ${rows.length} rows against coefficients ${COEFF_VERSION}` +
-      (cal ? ` with calibration ${cal.calib_version} (alpha ${cal.alpha.toFixed(4)})` : " (uncalibrated)") +
+      (cal ? ` with calibration ${cal.calib_version} (alpha ${cal.alpha.toFixed(4)} pre, ` +
+             `${calibFull.alpha.toFixed(4)} full)` : " (uncalibrated)") +
       "...",
   );
   let changed = 0;
@@ -294,7 +303,7 @@ async function recompute(): Promise<void> {
       ...f, source: quoteSource(normalise(f.quote), preText, postText) ?? "post",
     }));
     const pre = adjust(r.x_goal ?? 0, feats.filter((f) => f.source === "pre"), r.relevance ?? 0, calib);
-    const full = adjust(r.x_goal ?? 0, feats, r.relevance ?? 0, calib);
+    const full = adjust(r.x_goal ?? 0, feats, r.relevance ?? 0, calibFull);
     // Re-check the leak claim against the stored text, the same way a fresh annotation would.
     const note = (r.leak_note ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
     const pre_txt = (r.commentary_pre ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();

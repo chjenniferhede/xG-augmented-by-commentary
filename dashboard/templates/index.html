@@ -13,6 +13,35 @@
   <span class="muted">Runs started here aren't rate-limited; the weekly scheduled run is (at most {{ budget }} YouTube requests).</span>
 </form>
 
+<h2>Commentary annotation</h2>
+{% if annotating %}
+<div class="banner info">An annotation run is in progress (pid {{ annotating }}). This page refreshes every 5 seconds.
+  Progress is in the newest <code>data/logs/annotate-*.log</code>.</div>
+{% endif %}
+{% if annotate.total is defined %}
+<form method="post" action="{{ url_for('start_annotation') }}">
+  <button name="mode" value="new"
+          {% if annotating or not annotate.pending %}disabled{% endif %}
+          {% if annotate.pending %}onclick="return confirm('Send {{ annotate.pending }} new shots to the LLM? About {{ '%.1f'|format(annotate_cost(annotate.pending)[0]) }}M tokens.')"{% endif %}>
+    {% if annotate.pending %}Annotate {{ annotate.pending }} new shots{% else %}No new shots to annotate{% endif %}
+  </button>
+  <button class="secondary" name="mode" value="redo" {% if annotating %}disabled{% endif %}
+          onclick="return confirm('Re-annotate ALL {{ annotate.total }} shots? This overwrites every stored feature and costs about {{ '%.1f'|format(annotate_cost(annotate.total)[0]) }}M tokens, roughly {{ annotate_cost(annotate.total)[1] }} minutes. Only needed after the vocabulary, prompt or weights change.')">
+    Re-annotate all {{ annotate.total }}
+  </button>
+  <span class="muted">
+    {% if annotate.pending %}{{ annotate.pending }} of {% endif %}{{ annotate.total }} shots
+    {%- if not annotate.pending %} all annotated{% endif %}.
+    Costs about {{ '%.1f'|format(annotate_cost(1)[0] * 1000) }}k tokens a shot. Resumable: a run that
+    stops on quota keeps what it finished. Re-annotate is for when the vocabulary or prompt changed.
+  </span>
+</form>
+<p class="muted">Runs started by hand in a terminal aren't tracked here, so check nothing is going before
+  you start one. Run <code>make calibrate</code> afterwards: the stored totals move with the features.</p>
+{% else %}
+<p class="muted">No warehouse database yet, so there is nothing to annotate.</p>
+{% endif %}
+
 <h2>Database Data</h2>
 <div class="cards">
   <div class="card"><b>{{ warehouse.videos or 0 }}</b>videos with captions</div>

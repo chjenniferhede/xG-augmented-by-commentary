@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if running %}<meta http-equiv="refresh" content="5">{% endif %}
+  {# Either kind of run in progress: refresh so the page reflects it without a manual reload. #}
+  {% if running or annotating %}<meta http-equiv="refresh" content="5">{% endif %}
   <title>xG pipeline</title>
   <style>
     :root { --bg: #fafaf7; --fg: #1d2129; --muted: #626a75; --line: #dfe2e6; --card: #ffffff;
