@@ -300,6 +300,7 @@ app.get("/shots", async (c) => {
   const sort = c.req.query("sort") ?? "change";
   const game = c.req.query("game") ?? "";
   const show = c.req.query("show") ?? "changed";
+  const search = (c.req.query("q") ?? "").trim();
   const pre = show === "pre";
   const dcol = pre ? "c.delta_pre" : "c.delta_full";
   const order =
@@ -315,6 +316,11 @@ app.get("/shots", async (c) => {
                          WHERE f->>'code' = ANY($${params.length})${pre ? " AND f->>'source' = 'pre'" : ""})`);
   }
   if (show === "goals") where.push("s.goal");
+  if (search) {
+    // Same matching as the Goals search: part of the shooter's name, the team, or the game id.
+    params.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+    where.push(`concat_ws(' ', s.shooter, s.team, c.game_id::text) ILIKE $${params.length}`);
+  }
 
   const rows = await query<ListRow>(
     `${SEQ_CTE}
@@ -360,7 +366,9 @@ app.get("/shots", async (c) => {
       ${opt("change", "Biggest change", sort)}${opt("up", "Most raised", sort)}${opt("down", "Most lowered", sort)}
       ${opt("xg", "Best chance (MoneyPuck)", sort)}${opt("time", "In game order", sort)}
     </select>
-    <noscript><button type="submit">Apply</button></noscript>
+    <input type="search" name="q" value="${esc(search)}" placeholder="Search a player or team" aria-label="Search shots">
+    <button type="submit">Search</button>
+    ${search ? `<a href="/shots?${new URLSearchParams({ show, game, sort }).toString()}">Clear</a>` : ""}
     <span class="muted small">${rows.length === 300 ? "Top 300" : rows.length} shot${rows.length === 1 ? "" : "s"}</span>
   </form>
   ${pre ? `<p class="g-banner" style="margin-bottom:14px">Showing only what was said <strong>before</strong> the puck was shot.
