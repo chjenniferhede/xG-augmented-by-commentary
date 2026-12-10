@@ -259,7 +259,7 @@ const MOVED = `EXISTS (SELECT 1 FROM jsonb_array_elements(c.features) f
  * in the repo. Missing files just hide the section.
  */
 interface EvalRow { group: string; model: string; shots: number; actual: number; predicted: number; logloss: number }
-function readA3zEval(): { rows: EvalRow[]; inApp: Set<string> } | null {
+function readA3zEval(): { rows: EvalRow[]; inApp: ReadonlySet<string> } | null {
   try {
     const dir = join(REPO_ROOT, "results", "a3z_fit_2024_no_constant");
     const lines = readFileSync(join(dir, "evaluation.csv"), "utf8").trim().split("\n").slice(1);
@@ -268,9 +268,9 @@ function readA3zEval(): { rows: EvalRow[]; inApp: Set<string> } | null {
       return { group: group!, model: model!, shots: Number(shots), actual: Number(actual),
                predicted: Number(predicted), logloss: Number(logloss) };
     });
-    const w = readFileSync(join(dir, "weights.csv"), "utf8").trim().split("\n").slice(1);
-    const inApp = new Set(w.map((l) => l.split(",")).filter((c) => c[c.length - 1] === "True").map((c) => c[0]!));
-    return { rows, inApp };
+    // Show every detail the app has a fitted weight for. weights.csv's used_in_app column was written
+    // when odd_man_rush was fit-only, so it is stale; coefficients.ts is the source of truth.
+    return { rows, inApp: FITTED };
   } catch {
     return null;
   }
