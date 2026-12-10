@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adjust, explain, logit, sigmoid, MAX_SHIFT, WEIGHTS, IDENTITY_CALIBRATION, FITTED } from "./coefficients.ts";
+import { adjust, explain, logit, sigmoid, MAX_SHIFT, WEIGHTS, IDENTITY_CALIBRATION, FITTED, HELD_AT_ZERO } from "./coefficients.ts";
 import { FEATURES, EXCLUSIVE_GROUPS } from "./vocabulary.ts";
 
 const f = (code: string, confidence = 1, source: "pre" | "post" = "pre") =>
@@ -21,6 +21,13 @@ test("hand-set weight signs match declared polarity", () => {
     if (def.polarity === "positive") assert.ok(w > 0, `${def.code} should be > 0, is ${w}`);
     if (def.polarity === "negative") assert.ok(w < 0, `${def.code} should be < 0, is ${w}`);
     if (def.polarity === "neutral") assert.equal(w, 0, `${def.code} should be 0`);
+  }
+});
+
+test("held codes are fitted codes, and held at exactly 0", () => {
+  for (const code of Object.keys(HELD_AT_ZERO)) {
+    assert.ok(FITTED.has(code), `${code} is held but was never fitted`);
+    assert.equal(WEIGHTS[code], 0, `${code} is held but weighs ${WEIGHTS[code]}`);
   }
 });
 

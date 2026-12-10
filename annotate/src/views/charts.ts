@@ -181,6 +181,8 @@ export interface FeatureRow {
   weight: number;
   /** Measured on hand-tracked data rather than set by hand. */
   fitted?: boolean;
+  /** Measured, but held at 0 for now: shown instead of "Noted only". */
+  held?: { label: string; why: string };
   pre: number;
   post: number;
 }
@@ -204,12 +206,13 @@ export function featureTable(rows: FeatureRow[], max: number): string {
       .map((r) => {
         const total = r.pre + r.post;
         const w = r.weight;
-        const eff = w >= 0.6 ? "Raises a lot" : w > 0 ? "Raises" : w <= -0.6 ? "Lowers a lot" : w < 0 ? "Lowers" : "Noted only";
+        const eff = r.held ? r.held.label
+          : w >= 0.6 ? "Raises a lot" : w > 0 ? "Raises" : w <= -0.6 ? "Lowers a lot" : w < 0 ? "Lowers" : "Noted only";
         const cls = w > 0 ? "pos" : w < 0 ? "neg" : "zero";
         return `<div class="frow">
           <div><div class="fname">${esc(r.label)}</div><div class="fhint">${esc(r.hint)}</div></div>
           <div><div class="feff ${cls}">${w > 0 ? "↑ " : w < 0 ? "↓ " : ""}${eff}</div>
-            <div class="fhint">${r.fitted ? "measured" : w === 0 ? "" : "our estimate"}</div></div>
+            <div class="fhint">${r.held ? esc(r.held.why) : r.fitted ? "measured" : w === 0 ? "" : "our estimate"}</div></div>
           <div class="fbarline">
             <span class="ftrack" style="width:${Math.max((total / max) * 85, 3).toFixed(1)}%">
               ${seg(r.pre, "var(--pre)", "before the shot")}${seg(r.post, "var(--post)", "on the replay")}

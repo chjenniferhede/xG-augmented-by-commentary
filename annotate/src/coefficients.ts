@@ -19,29 +19,45 @@
 import { EXCLUSIVE_GROUPS, featureDef } from "./vocabulary.ts";
 
 /** Bump whenever a weight changes, so rows can be told apart and recomputed. */
-export const COEFF_VERSION = "c3";
+export const COEFF_VERSION = "c4";
 
 /**
- * The nine codes whose weights are fitted rather than hand-set (c3). Source:
+ * The nine codes whose weights come from the fit rather than being hand-set (c2 onwards; odd_man_rush
+ * from c4). Source:
  * results/a3z_fit_2024_no_constant/weights.csv -- a logistic regression with MoneyPuck's xG as the
  * offset, on All Three Zones 2024-25 shot tracking, which is exactly this file's formula. The rest
  * are still the hand-set priors.
  *
  * A fitted weight is the effect *on top of MoneyPuck*, so it can disagree in sign with the play's
- * real-world effect: a teammate's tip does make a goal likelier, but MoneyPuck already scores
- * deflections and rebounds, so the extra effect comes out negative. Hand-set weights double-counted
- * that.
+ * real-world effect: a rebound scramble does make a goal likelier, but MoneyPuck already credits
+ * rebounds, so the extra effect comes out negative. Hand-set weights double-counted that.
  *
- * odd_man_rush joined in c3. It was fitted all along but excluded from the app, because
+ * odd_man_rush joined in c4. It was fitted all along but excluded from the app, because
  * "whether it came off the rush" was listed in ALREADY_IN_MODEL -- a claim the source data does
- * not support (see the note there). No stored row carries this code yet: the prompt forbade it
- * until c3, so it needs a re-annotation run, not a recompute, to appear.
+ * not support (see the note there). The prompt forbade the tag before, so rows only carry it after
+ * a re-annotation run, not a recompute.
+ *
+ * c4 = c3's holds (below) + odd_man_rush. A branch briefly scored the database as "c3" with
+ * odd_man_rush and without the holds; c4 is the single version that has both.
  */
 export const FITTED: ReadonlySet<string> = new Set([
   "screen_opponent", "cross_ice_pass", "behind_net_feed", "one_timer",
   "slot_feed", "breakaway", "deflect_off_teammate", "second_chance_scramble",
   "odd_man_rush",
 ]);
+
+/**
+ * Fitted codes held at 0 (c3 onwards), with the reason the pages show. Held rather than dropped, so the tag
+ * is still recorded and can be switched back on by changing one number.
+ *  - deflect_off_teammate: on a tip A3Z credits the tipper and MoneyPuck sometimes the original
+ *    shooter, so many tips failed to match between the two; the fitted -0.78 may come from that.
+ *  - one_timer, behind_net_feed: the fit can't tell them from zero (p = 0.28 and 0.77).
+ */
+export const HELD_AT_ZERO: Readonly<Record<string, { label: string; why: string }>> = {
+  deflect_off_teammate: { label: "On hold", why: "fit unreliable until tips match better" },
+  one_timer: { label: "No clear effect", why: "measured: no clear effect" },
+  behind_net_feed: { label: "No clear effect", why: "measured: no clear effect" },
+};
 
 /** Log-odds added at confidence 1.0. Fitted values are marked; the hand-set c1 value follows. */
 export const WEIGHTS: Readonly<Record<string, number>> = {
@@ -52,7 +68,7 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   clear_sight: -0.4,
   // B. On the way to the net
   deflect_off_defender: 0.45,
-  deflect_off_teammate: -0.78, // fitted (c1: 0.7)
+  deflect_off_teammate: 0, // held at 0 (fit: -0.78, c1: 0.7)
   partial_block: -0.55,
   shot_blocked_lane: -0.35,
   off_skate_or_body: 0.4,
@@ -64,8 +80,8 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   backup_just_in: 0.1,
   // D. Pre-shot movement
   cross_ice_pass: 0.63, // fitted (c1: 0.6)
-  one_timer: 0.1, // fitted (c1: 0.35)
-  behind_net_feed: -0.03, // fitted (c1: 0.45)
+  one_timer: 0, // held at 0 (fit: 0.10, c1: 0.35)
+  behind_net_feed: 0, // held at 0 (fit: -0.03, c1: 0.45)
   backdoor: 1.2,
   slot_feed: 0.29, // fitted (c1: 0.35)
   no_pass_perimeter: -0.25,
@@ -80,7 +96,7 @@ export const WEIGHTS: Readonly<Record<string, number>> = {
   broken_stick: -1.0,
   // F. Rare
   breakaway: 0.53, // fitted (c1: 0.9)
-  odd_man_rush: 1.01, // fitted (new in c3; 95% range 0.77 to 1.24, p=3.6e-17, n=466)
+  odd_man_rush: 1.01, // fitted (new in c4; 95% range 0.77 to 1.24, p=3.6e-17, n=466)
   penalty_shot: 1.4,
   delayed_penalty_extra_attacker: 0.15,
   second_chance_scramble: -0.35, // fitted (c1: 0.4)
