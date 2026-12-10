@@ -117,6 +117,76 @@ const resultPill = (result: string) =>
   result === "GOAL" ? `<span class="pill goal">GOAL</span>`
     : `<span class="pill">${result === "MISS" ? "Missed net" : "Saved"}</span>`;
 
+/** What MoneyPuck recorded about a shot: the inputs its xG is built from. */
+interface MpRow {
+  mp_type: string | null; mp_dist: number | null; mp_angle: number | null;
+  mp_x: number | null; mp_y: number | null; mp_off_wing: boolean | null;
+  mp_hand: string | null; mp_goalie: string | null; mp_on_goal: boolean | null;
+  mp_rebound: boolean | null; mp_empty: boolean | null;
+  mp_last_event: string | null; mp_tsle: number | null;
+  mp_home_sk: number | null; mp_away_sk: number | null; mp_is_home: boolean | null;
+}
+
+/** How the NHL feed names the event a shot followed, in words a reader does not have to decode. */
+const LAST_EVENT: Record<string, string> = {
+  FAC: "a faceoff", HIT: "a hit", GIVE: "a giveaway", TAKE: "a takeaway",
+  BLOCK: "a blocked shot", SHOT: "a shot", MISS: "a missed shot", GOAL: "a goal",
+  PENL: "a penalty", STOP: "a stoppage", DELPEN: "a delayed penalty",
+};
+
+/**
+ * The recorded row, above the commentary it is meant to be read against.
+ *
+ * Every field here is something the annotator is explicitly told not to report (see
+ * ALREADY_IN_MODEL), so showing them is what lets a reader check that a tag earned its
+ * adjustment rather than restating the location. Rendered only when the shot matched a
+ * MoneyPuck row; the join is LEFT, so that is not guaranteed.
+ */
+function mpFacts(r: MpRow): string {
+  if (r.mp_dist === null && r.mp_angle === null && r.mp_x === null) return "";
+  const item = (k: string, v: string, off = false) =>
+    `<div><div class="k">${k}</div><div class="v${off ? " off" : ""}">${v}</div></div>`;
+  const parts: string[] = [];
+  if (r.mp_dist !== null) parts.push(item("Distance", `${r.mp_dist.toFixed(1)} ft`));
+  // Sign is which side of the ice, not a magnitude, so show it as a direction instead.
+  if (r.mp_angle !== null) {
+    const a = Math.abs(r.mp_angle).toFixed(1);
+    parts.push(item("Angle", `${a}°${r.mp_angle === 0 ? "" : r.mp_angle > 0 ? " L" : " R"}`));
+  }
+  if (r.mp_x !== null && r.mp_y !== null) parts.push(item("Location", `x ${r.mp_x}, y ${r.mp_y}`));
+  if (r.mp_type) parts.push(item("Recorded type", esc(r.mp_type)));
+  if (r.mp_hand) parts.push(item("Shoots", r.mp_hand === "L" ? "Left" : "Right"));
+  if (r.mp_off_wing !== null) {
+    parts.push(item("Wing", r.mp_off_wing ? "Off wing" : "Strong side", !!r.mp_off_wing));
+  }
+  // Strength from the shooting team's point of view, which is the way it is talked about.
+  if (r.mp_home_sk !== null && r.mp_away_sk !== null && r.mp_is_home !== null) {
+    const us = r.mp_is_home ? r.mp_home_sk : r.mp_away_sk;
+    const them = r.mp_is_home ? r.mp_away_sk : r.mp_home_sk;
+    parts.push(item("Strength", `${us}v${them}`, us !== them));
+  }
+  if (r.mp_goalie) parts.push(item("Goalie", esc(r.mp_goalie)));
+  if (r.mp_last_event) {
+    const ev = LAST_EVENT[r.mp_last_event] ?? esc(r.mp_last_event.toLowerCase());
+    parts.push(item("Came after", `${ev}${r.mp_tsle === null ? "" : `, ${r.mp_tsle}s`}`));
+  }
+  const flags = [
+    r.mp_rebound ? "rebound" : null,
+    r.mp_empty ? "empty net" : null,
+    r.mp_on_goal === false ? "did not reach the net" : null,
+  ].filter(Boolean);
+  if (flags.length) parts.push(item("Also recorded", flags.join(" · "), true));
+
+  return `
+  <div class="card" style="margin-top:8px">
+    <h2>What the data already recorded</h2>
+    <p class="lede small">MoneyPuck's chance is built from these. The annotator is told to ignore
+       every one of them, so anything the commentary is credited for below has to be something
+       this row does not contain.</p>
+    <div class="facts">${parts.join("")}</div>
+  </div>`;
+}
+
 interface ListRow {
   game_id: string; event_id: string; shooter: string | null; result: string; period: number;
   clock: string; team: string | null; x_goal: number; xg_adjusted_pre: number;
@@ -465,9 +535,27 @@ app.get("/shot/:game/:event", async (c) => {
     video_id: string;
     attribution_confidence: number | null; commentary_quality: string | null;
     leak_note: string | null; video_time: string;
+    // The row as MoneyPuck recorded it. Shown on the page because every one of these is a thing
+    // the annotator is told not to re-report, so it is also the reader's check on what the
+    // commentary is being credited for.
+    mp_type: string | null; mp_dist: number | null; mp_angle: number | null;
+    mp_x: number | null; mp_y: number | null; mp_off_wing: boolean | null;
+    mp_hand: string | null; mp_goalie: string | null; mp_on_goal: boolean | null;
+    mp_rebound: boolean | null; mp_empty: boolean | null;
+    mp_last_event: string | null; mp_tsle: number | null;
+    mp_home_sk: number | null; mp_away_sk: number | null; mp_is_home: boolean | null;
   }>(
-    `SELECT c.*, s.shooter, s.result, s.period, s.clock, s.team, s.video_time, s.video_sec
+    `SELECT c.*, s.shooter, s.result, s.period, s.clock, s.team, s.video_time, s.video_sec,
+            sh.shot_type AS mp_type, sh.shot_distance AS mp_dist, sh.shot_angle AS mp_angle,
+            sh.x_cord_adjusted AS mp_x, sh.y_cord_adjusted AS mp_y,
+            sh.off_wing AS mp_off_wing, sh.shooter_left_right AS mp_hand,
+            sh.goalie_name_for_shot AS mp_goalie, sh.shot_was_on_goal AS mp_on_goal,
+            sh.shot_rebound AS mp_rebound, sh.shot_on_empty_net AS mp_empty,
+            sh.last_event_category AS mp_last_event, sh.time_since_last_event AS mp_tsle,
+            sh.home_skaters_on_ice AS mp_home_sk, sh.away_skaters_on_ice AS mp_away_sk,
+            sh.is_home_team AS mp_is_home
        FROM commentary_xg c JOIN shot_commentary_split s USING (game_id, event_id)
+       LEFT JOIN shots sh USING (game_id, event_id)
       WHERE c.game_id = $1 AND c.event_id = $2`,
     [c.req.param("game"), c.req.param("event")],
   );
@@ -537,6 +625,8 @@ app.get("/shot/:game/:event", async (c) => {
          <a href="${esc(r.youtube_url)}" target="_blank" rel="noreferrer">Open on YouTube ↗</a></p>
     </div>
   </div>
+
+  ${mpFacts(r)}
 
   <div class="two" style="margin-top:8px">
     <div class="card"><h2>Before the shot</h2>

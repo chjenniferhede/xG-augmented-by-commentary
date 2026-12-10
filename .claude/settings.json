@@ -14,7 +14,11 @@
       "Read(//Users/jen/Desktop/**)",
       "Bash(cp project_3.ipynb \"/private/tmp/claude-501/-Users-jen-Documents-Personal-Repos-xG-augmented-by-commentary/9495f9d6-78ef-4ee5-b182-e4488ef2ea07/scratchpad/project_3.backup.ipynb\")",
       "Bash(python3 \"/private/tmp/claude-501/-Users-jen-Documents-Personal-Repos-xG-augmented-by-commentary/9495f9d6-78ef-4ee5-b182-e4488ef2ea07/scratchpad/patch_nb.py\")",
-      "Bash(python3 -c ' *)"
+      "Bash(python3 -c ' *)",
+      "Bash(git ls-tree *)",
+      "Bash(git checkout *)",
+      "Bash(git merge *)",
+      "Bash(git fetch *)"
     ]
   }
 }
