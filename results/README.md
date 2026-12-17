@@ -34,6 +34,5 @@ app-weight columns describe the earlier version. Re-running the fit updates them
 code and writes a new `model.json`.
 
 **Data credit:** shot tracking by [All Three Zones](https://www.allthreezones.com/) (Corey
-Sznajder), shared with us privately and not redistributable. See the [A3Z Patreon
-page](https://www.patreon.com/CSznajder) for current raw-data access information. Shot xG from
+Sznajder), shared with us privately and not redistributable. Shot xG from
 [MoneyPuck](https://moneypuck.com/data.htm).

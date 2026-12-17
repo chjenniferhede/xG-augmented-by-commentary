@@ -38,6 +38,7 @@ xg-goals-figures = "xg.reports.goals_figures:main"
 xg-a3z-load-shots = "xg.a3z.load_shots:main"
 xg-a3z-match = "xg.a3z.match_moneypuck:main"
 xg-a3z-fit = "xg.a3z.fit_weights:main"
+xg-a3z-crosscheck = "xg.a3z.crosscheck:main"
 
 # xg.align_video, xg.sources.moneypuck and xg.sources.discover take their arguments in
 # their own __main__ blocks, so they run as `python -m xg.align_video <video_id>` etc.

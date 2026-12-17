@@ -14,7 +14,8 @@
  * never add them. The result is an ordering of goals by chance quality, not a better-calibrated
  * xG -- whether the ordering is *right* needs an outside reference (hand ratings or tracked data).
  *
- * The weights are the hand-set priors in coefficients.ts, unchanged. Nothing here is fitted.
+ * The weights are the app's weights in coefficients.ts (nine fitted on A3Z tracking, the rest
+ * hand-set), unchanged. No weight is fitted here; only the budget intercept is solved for.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";

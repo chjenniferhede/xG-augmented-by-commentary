@@ -92,8 +92,9 @@ the question.
 against a new coefficient table **without calling a model**. Change a weight in `coefficients.ts`, bump
 `COEFF_VERSION`, run `make recompute`.
 
-The weights are **priors, not measurements** — set from what is publicly known about shot
-quality, not fitted. `make calibrate` reports what a fit would say and prints, honestly, when the
+Nine weights are **fitted** on All Three Zones tracking (see `results/a3z_fit_2024_no_constant/`
+and the `FITTED` set in `coefficients.ts`); three of those are held at zero. The rest are still
+**hand-set priors** from what is publicly known about shot quality, not measurements. `make calibrate` reports what a fit would say and prints, honestly, when the
 adjustment fails to beat MoneyPuck.
 
 ## Choosing a model on evidence

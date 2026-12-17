@@ -99,7 +99,7 @@ export async function assertSchema(): Promise<void> {
   if (missing.length) {
     throw new Error(
       `Missing in the warehouse schema: ${missing.join(", ")}.\n` +
-        "Apply the Python migrations first:  .venv/bin/python scripts/db/migrate.py status",
+        "Apply the Python migrations first:  make migrate-status",
     );
   }
 }

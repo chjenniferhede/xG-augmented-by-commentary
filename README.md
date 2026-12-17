@@ -152,11 +152,10 @@ the goal ranking table and the figures.
   Captions and video frames are retrieved through unofficial tools; review YouTube's terms and
   keep downloaded material private.
 - **All Three Zones (A3Z):** Corey Sznajder's project tracks NHL microstats, including shots and
-  passing context. See the [A3Z project site](https://www.allthreezones.com/) and its
-  [data access page](https://www.allthreezones.com/a3z-data-links.html). The data access page
-  may require a member login; the creator's [Patreon page](https://www.patreon.com/CSznajder)
-  describes access to raw data. Access and terms can change, so check the current terms directly.
-  The A3Z sheets used for this project were shared privately and cannot be redistributed here.
+  passing context. See the [A3Z project site](https://www.allthreezones.com/). The A3Z sheets
+  used for this project were shared with us privately and cannot be redistributed here; ask your
+  mentor about access rather than looking for copies. Credit All Three Zones (Corey Sznajder) in
+  anything made from it.
 
 The committed summaries do not include the private A3Z sheets or raw captions. You can run the
 tests and inspect the results without either dataset; reproducing the A3Z fit requires authorized
@@ -169,7 +168,8 @@ access to the sheets.
 - **Three weights are zero in the app.** Two had no clear effect in the training data; the tip
   feature could not be matched reliably between A3Z and MoneyPuck. The fitted values and reasons
   are in [annotate/src/coefficients.ts](annotate/src/coefficients.ts).
-- **Replay commentary carries most of the detail.** In the current 129-goal sample, pre-shot
+- **Replay commentary carries most of the detail.** In the saved 19-game, 129-goal run in
+  [data/out/](data/out/) (the one the research report cites), pre-shot
   commentary changed 3 goals' xG, compared with 90 when replay commentary was included. This
   supports describing goals after the fact, not claiming a live prediction improvement.
 - **Data matching limits coverage.** Sixteen replays currently have no matching MoneyPuck game
