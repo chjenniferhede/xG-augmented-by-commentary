@@ -1,13 +1,13 @@
 """Install, remove or inspect the weekly launchd job (macOS).
 
-The job runs `pipeline.py run --trigger schedule` every Monday at 03:00 with the repo's .venv.
-If the Mac is asleep then, launchd runs it when the Mac wakes up. Its output goes to
+The job runs `python -m xg.pipeline run --trigger schedule` every Monday at 03:00 with the
+repo's .venv. If the Mac is asleep then, launchd runs it when the Mac wakes up. Its output goes to
 data/logs/launchd.log (each run also has its own log, see the dashboard).
 
 Usage:
-    .venv/bin/python scripts/install_schedule.py install
-    .venv/bin/python scripts/install_schedule.py uninstall
-    .venv/bin/python scripts/install_schedule.py status
+    .venv/bin/xg-schedule install
+    .venv/bin/xg-schedule uninstall
+    .venv/bin/xg-schedule status
     launchctl kickstart gui/$(id -u)/com.xg-commentary.pipeline     # run it once now
 """
 import os
@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import paths
+from xg import paths
 
 LABEL = "com.xg-commentary.pipeline"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
@@ -28,7 +28,7 @@ def agent() -> dict:
     paths.LOGS.mkdir(parents=True, exist_ok=True)
     return {
         "Label": LABEL,
-        "ProgramArguments": [str(python), str(paths.ROOT / "scripts" / "pipeline.py"), "run", "--trigger", "schedule"],
+        "ProgramArguments": [str(python), "-m", "xg.pipeline", "run", "--trigger", "schedule"],
         "WorkingDirectory": str(paths.ROOT),
         "StartCalendarInterval": {"Weekday": 1, "Hour": 3, "Minute": 0},
         "StandardOutPath": str(paths.LOGS / "launchd.log"),

@@ -122,5 +122,5 @@ embeds caption text.
 | `eval-gold.ts` | scores extraction against hand labels |
 | `server.ts`, `views/` | the dashboard |
 
-Schema lives in `scripts/db/migrations/warehouse/` and is applied by the Python layer; this
+Schema lives in `src/xg/db/migrations/warehouse/` and is applied by the Python layer; this
 program never issues DDL.

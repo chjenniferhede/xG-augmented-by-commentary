@@ -7,7 +7,7 @@ replay already queued. Older replays are found by a slow backfill using search (
 page, a few pages per run), one year-long window at a time.
 Needs YOUTUBE_API_KEY (in .env).
 
-Usage: python scripts/discover.py
+Usage: python -m xg.sources.discover
 """
 import html
 import os
@@ -16,8 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-import ops
-import ratelimit
+from xg import ops, ratelimit
 
 API = "https://www.googleapis.com/youtube/v3"
 CHANNEL_HANDLE = "@NHL"

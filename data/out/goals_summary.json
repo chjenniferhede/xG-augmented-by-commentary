@@ -1,0 +1,114 @@
+{
+  "shots": 2009,
+  "games": 19,
+  "goals": 129,
+  "total_xg": 24.6831,
+  "moved_pre_only": 3,
+  "moved_with_replay": 90,
+  "long_shot_cutoff": 0.05,
+  "long_shots": 31,
+  "long_shots_raised": 18,
+  "long_shots_now_above_cutoff": 5,
+  "feature_counts": [
+    {
+      "code": "cross_ice_pass",
+      "label": "Cross-ice pass",
+      "goals": 18
+    },
+    {
+      "code": "screen_opponent",
+      "label": "Screened goalie",
+      "goals": 11
+    },
+    {
+      "code": "traffic_heavy",
+      "label": "Traffic in front",
+      "goals": 9
+    },
+    {
+      "code": "shooter_wide_open_slot",
+      "label": "Wide open in the slot",
+      "goals": 8
+    },
+    {
+      "code": "deflect_off_defender",
+      "label": "Deflected off a defender",
+      "goals": 8
+    },
+    {
+      "code": "breakaway",
+      "label": "Breakaway",
+      "goals": 8
+    },
+    {
+      "code": "quick_release",
+      "label": "Quick release",
+      "goals": 8
+    },
+    {
+      "code": "slot_feed",
+      "label": "Pass into the slot",
+      "goals": 7
+    },
+    {
+      "code": "second_chance_scramble",
+      "label": "Rebound scramble",
+      "goals": 6
+    },
+    {
+      "code": "one_timer",
+      "label": "One-timer",
+      "goals": 4
+    },
+    {
+      "code": "deflect_off_teammate",
+      "label": "Tipped by a teammate",
+      "goals": 4
+    },
+    {
+      "code": "shooter_unpressured",
+      "label": "Shooter unpressured",
+      "goals": 4
+    },
+    {
+      "code": "bouncing_puck",
+      "label": "Bouncing puck",
+      "goals": 4
+    },
+    {
+      "code": "off_skate_or_body",
+      "label": "Off a skate or body",
+      "goals": 3
+    },
+    {
+      "code": "shot_blocked_lane",
+      "label": "Shooting lane blocked",
+      "goals": 3
+    },
+    {
+      "code": "backdoor",
+      "label": "Back-door play",
+      "goals": 3
+    },
+    {
+      "code": "clear_sight",
+      "label": "Goalie saw it clearly",
+      "goals": 3
+    },
+    {
+      "code": "screen_own_defender",
+      "label": "Screened by own defender",
+      "goals": 1
+    },
+    {
+      "code": "shooter_falling",
+      "label": "Shooter falling",
+      "goals": 1
+    },
+    {
+      "code": "fanned_or_weak",
+      "label": "Weak or fanned shot",
+      "goals": 1
+    }
+  ]
+}

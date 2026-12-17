@@ -13,7 +13,7 @@ also read from the repo's .env file.
     db/pipeline.sqlite            operations, when DATABASE_URL is unset (else Postgres schema ops)
     logs/                         one log file per pipeline run
     a3z/<season>/                 All Three Zones (private, never commit): game_sheets/*.xlsx,
-                                  a3z_shots.csv (a3z_load_shots.py), a3z_matched.csv (a3z_match_moneypuck.py)
+                                  a3z_shots.csv (xg.a3z.load_shots), a3z_matched.csv (xg.a3z.match_moneypuck)
 
 Outside the data root, results/ in the repo holds committed summaries, e.g. the fitted weights.
 """
@@ -22,7 +22,22 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
+
+def _repo_root() -> Path:
+    """The repo checkout this package is running from.
+
+    Found by walking up from this file to the directory holding pyproject.toml, rather
+    than by counting parents: the data root, results/ and .env all hang off it, and a
+    wrong answer here silently sends every path somewhere empty.
+    """
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "pyproject.toml").is_file() or (parent / ".git").exists():
+            return parent
+    return here.parent.parent.parent  # src/xg/paths.py -> repo root
+
+
+ROOT = _repo_root()
 load_dotenv(ROOT / ".env")
 
 _data = Path(os.environ.get("XG_DATA_DIR", "data")).expanduser()

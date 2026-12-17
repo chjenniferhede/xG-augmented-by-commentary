@@ -3,19 +3,15 @@
 Run: .venv/bin/python -m unittest discover tests
 """
 import os
-import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 os.environ["XG_DATA_DIR"] = tempfile.mkdtemp(prefix="xg-test-")
 os.environ["DATABASE_URL"] = ""  # SQLite in the temp dir, never the real database from .env
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import ops  # noqa: E402
-import pipeline  # noqa: E402
-import ratelimit  # noqa: E402
-from align_video import parse_clock, parse_score  # noqa: E402
+# Imported below the environment above on purpose: xg.paths reads XG_DATA_DIR at import time.
+from xg import ops, pipeline, ratelimit  # noqa: E402
+from xg.align_video import parse_clock, parse_score  # noqa: E402
 
 
 class IpBlocked(Exception):

@@ -1,10 +1,10 @@
 """Load All Three Zones (A3Z) game sheets into one shot table.
 
-    python scripts/a3z_load_shots.py [--season 2024]
-    python scripts/a3z_load_shots.py <game-sheets-dir> <out.csv> --moneypuck <shots_2024.csv>
+    xg-a3z-load-shots [--season 2024]
+    xg-a3z-load-shots <game-sheets-dir> <out.csv> --moneypuck <shots_2024.csv>
 
 With no paths it reads data/a3z/<season>/game_sheets/ and data/raw/moneypuck/shots_<season>.csv
-and writes data/a3z/<season>/a3z_shots.csv (see scripts/paths.py).
+and writes data/a3z/<season>/a3z_shots.csv (see xg/paths.py).
 
 A3Z tracks one game per .xlsx file. Shots sit on the "Tracking" tab (or "Raw" in the older
 template), one row per shot attempt, with zone entries and exits logged in extra columns on the
@@ -20,15 +20,14 @@ import argparse
 import collections
 import csv
 import datetime as dt
+import functools
 import glob
 import os
 import re
-import sys
 
 import openpyxl
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import A3Z, MONEYPUCK  # noqa: E402
+from xg.paths import A3Z, MONEYPUCK
 
 # Header names differ between the two templates; map both to one name.
 ALIASES = {
@@ -131,6 +130,12 @@ def resolve_game_id(path, sheet_ids, mp_teams, report):
     return good[0]
 
 
+def cell(row, col, key):
+    """The value under a column name, or None when this sheet has no such column."""
+    i = col.get(key)
+    return row[i] if i is not None and i < len(row) else None
+
+
 def load_file(path, season, report, mp_teams):
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     sheet = "Tracking" if "Tracking" in wb.sheetnames else wb.sheetnames[0]
@@ -147,7 +152,7 @@ def load_file(path, season, report, mp_teams):
     out = []
     sheet_ids = collections.Counter()
     for r in rows:
-        get = lambda k: r[col[k]] if k in col and col[k] < len(r) else None  # noqa: E731
+        get = functools.partial(cell, r, col)
         if not (text(get("period")) and text(get("team")) and text(get("shooter"))):
             report["rows skipped (not a shot)"][""] += 1
             continue

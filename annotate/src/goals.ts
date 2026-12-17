@@ -245,7 +245,7 @@ async function main(): Promise<void> {
   const file = join(dir, "goals.csv");
   writeFileSync(file, [header.join(","), ...body].join("\n") + "\n");
 
-  // The counts the slide figures need (scripts/goals_figures.py), so no number is retyped.
+  // The counts the slide figures need (xg.reports.goals_figures), so no number is retyped.
   const [shots] = await query<{ n: number }>(
     `SELECT COUNT(*)::int AS n FROM commentary_xg c JOIN shot_commentary_split s USING (game_id, event_id)
       WHERE c.x_goal IS NOT NULL AND s.goal IS NOT NULL`,

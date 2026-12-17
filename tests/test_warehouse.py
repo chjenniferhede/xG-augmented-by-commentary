@@ -4,43 +4,39 @@ camelCase columns and 0/1 flags, and shot_commentary joins shots to the commenta
 Run: .venv/bin/python -m unittest discover tests
 """
 import os
-import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 os.environ["XG_DATA_DIR"] = tempfile.mkdtemp(prefix="xg-test-")
 os.environ["DATABASE_URL"] = ""  # SQLite in the temp dir, never the real database from .env
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
+# Imported below the environment above on purpose: xg.paths reads XG_DATA_DIR at import time.
 import pandas as pd  # noqa: E402
 
-import align_video  # noqa: E402
-import build_db  # noqa: E402
-import db  # noqa: E402
-import load_transcript  # noqa: E402
-import ops  # noqa: E402
+from xg import align_video, db, ops  # noqa: E402
+from xg.sources import load_transcript, moneypuck  # noqa: E402
 
 
 class WarehouseTest(unittest.TestCase):
     def test_snake_case_names(self):
-        self.assertEqual(build_db.snake("homeTeamExpectedGoalsEVNonRebound"), "home_team_expected_goals_ev_non_rebound")
-        self.assertEqual(build_db.snake("lastEventxCord_adjusted"), "last_event_x_cord_adjusted")
-        self.assertEqual(build_db.snake("arenaAdjustedXCordABS"), "arena_adjusted_x_cord_abs")
-        self.assertEqual(build_db.snake("xGoal"), "x_goal")
-        self.assertEqual(build_db.snake("game_id"), "game_id")
+        self.assertEqual(moneypuck.snake("homeTeamExpectedGoalsEVNonRebound"),
+                         "home_team_expected_goals_ev_non_rebound")
+        self.assertEqual(moneypuck.snake("lastEventxCord_adjusted"), "last_event_x_cord_adjusted")
+        self.assertEqual(moneypuck.snake("arenaAdjustedXCordABS"), "arena_adjusted_x_cord_abs")
+        self.assertEqual(moneypuck.snake("xGoal"), "x_goal")
+        self.assertEqual(moneypuck.snake("game_id"), "game_id")
 
     def test_load_and_shot_commentary(self):
         con = db.connect("warehouse")
         with con:
             con.execute("INSERT INTO games (game_id, season, game_type, game_date, away_team, home_team) "
                         "VALUES (2025020001, 20252026, 'regular', '2025-10-07', 'BOS', 'MTL')")
-            build_db.insert_frame(con, "events", pd.DataFrame([
+            moneypuck.insert_frame(con, "events", pd.DataFrame([
                 {"game_id": 2025020001, "event_id": 1, "time": 0, "event": "FAC", "eventDescriptionRaw": "Faceoff"},
                 {"game_id": 2025020001, "event_id": 2, "time": 65, "event": "SHOT", "shotRush": 1,
                  "eventDescriptionRaw": "Shot", "extraColumnMoneyPuckAdded": 5},
             ]))
-            build_db.insert_frame(con, "shots", pd.DataFrame([
+            moneypuck.insert_frame(con, "shots", pd.DataFrame([
                 {"game_id": 2025020001, "event_id": 2, "time": 65, "period": 1, "event": "SHOT", "xGoal": 0.12,
                  "shooterName": "A Shooter", "teamCode": "BOS", "shotRush": 1, "goal": 0},
             ]))
@@ -148,12 +144,14 @@ class GameResolution(unittest.TestCase):
     def test_shootout_in_the_title_picks_the_shootout_game(self):
         games = [self._game(10, "2012-01-05", "WPG", "PHI"),
                  self._game(11, "2012-01-31", "WPG", "PHI", last="SO")]
-        self.assertEqual(self._resolve("FULL REPLAY: Ultimate Shootout | Jets vs. Flyers | 2011-12 Regular Season", games), 11)
+        title = "FULL REPLAY: Ultimate Shootout | Jets vs. Flyers | 2011-12 Regular Season"
+        self.assertEqual(self._resolve(title, games), 11)
 
     def test_overtime_in_the_title_picks_the_overtime_game(self):
         games = [self._game(20, "2025-11-04", "NSH", "MIN"),
                  self._game(21, "2025-12-23", "NSH", "MIN", last="OT")]
-        self.assertEqual(self._resolve("FULL REPLAY: OT Shocker | Predators vs Wild | 2025-26 Regular Season", games), 21)
+        title = "FULL REPLAY: OT Shocker | Predators vs Wild | 2025-26 Regular Season"
+        self.assertEqual(self._resolve(title, games), 21)
 
     def test_an_outdoor_event_picks_the_neutral_site_game(self):
         games = [self._game(30, "2021-01-21", "PHI", "BOS"),

@@ -28,10 +28,7 @@ import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
-import db
-import ops
-import paths
-import ratelimit
+from xg import db, ops, paths, ratelimit
 
 RETRY = {"no_captions": timedelta(days=30), "game_data_missing": timedelta(days=7),
          "error": timedelta(days=1)}
@@ -100,7 +97,7 @@ def failed(video_id: str, e: Exception, attempts: int) -> None:
 # Each do_* handles one video and returns False when YouTube is unavailable (stop the stage).
 
 def do_transcript(v: dict, summary: dict) -> bool:
-    import load_transcript as lt
+    from xg.sources import load_transcript as lt
 
     if not ratelimit.youtube_available():
         summary["youtube_stopped"] = "cooldown or budget"
@@ -146,15 +143,15 @@ def game_is_old(game_id: int) -> bool:
 
 
 def do_game_data(v: dict, summary: dict) -> bool:
-    import build_db
+    from xg.sources import moneypuck
 
     try:
         with ops.step("game_data", video_id=v["video_id"], game_id=v["game_id"]) as s:
             try:
-                build_db.build(v["game_id"])
+                moneypuck.build(v["game_id"])
                 ops.update_video(v["video_id"], state="game_loaded", last_error=None, next_attempt_at=None)
                 summary["games_loaded"] = summary.get("games_loaded", 0) + 1
-            except build_db.GameDataMissing as e:
+            except moneypuck.GameDataMissing as e:
                 s.status, s.note = "skipped", str(e)
                 if game_is_old(v["game_id"]):  # MoneyPuck won't add it later
                     ops.update_video(v["video_id"], state="no_game_data", last_error=str(e),
@@ -173,7 +170,7 @@ def stage_game_data(summary: dict) -> None:
 
 
 def do_align(v: dict, summary: dict) -> bool:
-    import align_video
+    from xg import align_video
 
     if not ratelimit.youtube_available():
         summary["youtube_stopped"] = "cooldown or budget"
@@ -250,7 +247,7 @@ def cmd_run(args) -> int:
         try:
             if not args.no_discover:
                 if os.environ.get("YOUTUBE_API_KEY"):
-                    import discover
+                    from xg.sources import discover
 
                     # A discovery failure (e.g. API quota) shouldn't stop work on queued videos.
                     for stage, fn in (("discover", discover.discover), ("discover_backfill", discover.backfill)):
@@ -301,7 +298,7 @@ def dry_run(args) -> int:
 
 
 def cmd_discover(args) -> int:
-    import discover
+    from xg.sources import discover
 
     with run_lock() as acquired:
         if not acquired:
@@ -325,7 +322,7 @@ def set_game(video_id: str, game_id: int) -> None:
 
     Also unsticks a video left as game_unresolved.
     """
-    import load_transcript as lt
+    from xg.sources import load_transcript as lt
 
     ops.update_video(video_id, game_id=game_id, state="discovered", next_attempt_at=None, last_error=None)
     if lt.captions_path(video_id).exists():
@@ -335,7 +332,7 @@ def set_game(video_id: str, game_id: int) -> None:
 
 
 def cmd_add(args) -> int:
-    import load_transcript as lt
+    from xg.sources import load_transcript as lt
 
     ops.setup_logging()
     video_id = lt.video_id_from(args.link)
@@ -375,7 +372,7 @@ def cmd_process(args) -> int:
 
 def cmd_prune_frames(args) -> int:
     """Delete frame images of aligned videos (done automatically after each passing alignment)."""
-    import align_video
+    from xg import align_video
 
     ops.setup_logging()
     rows = ops.connect().execute("SELECT video_id FROM videos WHERE state = 'aligned'").fetchall()
@@ -409,10 +406,9 @@ def cmd_status(args) -> int:
 
 def cmd_rebuild(args) -> int:
     """Rebuild the warehouse from data/raw with all network access refused."""
-    import align_video
-    import build_db
-    import load_transcript as lt
-    import raw_store
+    from xg import align_video, raw_store
+    from xg.sources import load_transcript as lt
+    from xg.sources import moneypuck
 
     with run_lock() as acquired:
         if not acquired:
@@ -435,9 +431,9 @@ def cmd_rebuild(args) -> int:
             with ops.step("transcript", video_id=video_id, game_id=game_id):
                 lt.load(video_id, game_id)
                 summary["transcripts"] += 1
-            if build_db.events_source(game_id)[1].exists():
+            if moneypuck.events_source(game_id)[1].exists():
                 with ops.step("game_data", video_id=video_id, game_id=game_id):
-                    build_db.build(game_id)
+                    moneypuck.build(game_id)
                     summary["games"] += 1
                 if (paths.FRAMES / video_id / "index.json").exists():
                     with ops.step("align", video_id=video_id, game_id=game_id) as s:

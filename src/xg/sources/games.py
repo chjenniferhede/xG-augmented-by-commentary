@@ -1,15 +1,12 @@
 """The games table: one row per NHL game, from the NHL's public game API.
 
-Shared by build_db.py and load_transcript.py, so a game gets a row as soon as either its
+Shared by moneypuck.py and load_transcript.py, so a game gets a row as soon as either its
 MoneyPuck data or its video's captions are loaded. The raw boxscore is kept in
 data/raw/nhl/boxscore/<game_id>.json and re-fetched only while the game isn't final.
 """
 import requests
 
-import db
-import paths
-import ratelimit
-import raw_store
+from xg import db, paths, ratelimit, raw_store
 
 NHL_API = "https://api-web.nhle.com/v1"
 GAME_TYPES = {1: "preseason", 2: "regular", 3: "playoff"}

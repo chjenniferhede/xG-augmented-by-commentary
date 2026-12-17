@@ -7,7 +7,7 @@ Sources (kept in data/raw/moneypuck/):
 A game's play-by-play file is downloaded once. The season shot zip grows during the season,
 so it is re-downloaded (overwritten) when the game isn't in it and the copy is over a day old.
 
-Usage: python scripts/build_db.py <nhl_game_id>
+Usage: python -m xg.sources.moneypuck <nhl_game_id>
 """
 import io
 import re
@@ -18,12 +18,8 @@ import zipfile
 import pandas as pd
 import requests
 
-import db
-import ops
-import paths
-import ratelimit
-import raw_store
-from games import upsert_game
+from xg import db, ops, paths, ratelimit, raw_store
+from xg.sources.games import upsert_game
 
 HEADERS = {"User-Agent": "xG-augmented-by-commentary (research)"}
 SHOTS_REFRESH_AFTER = 86400  # seconds
@@ -121,7 +117,7 @@ def insert_frame(con, table: str, df: pd.DataFrame) -> None:
     values = [[value(v, t) for v in df[c].tolist()] for c, t in types.items()]
     con.executemany(
         f"INSERT INTO {table} ({', '.join(types)}) VALUES ({', '.join('?' * len(types))})",
-        list(zip(*values)),
+        list(zip(*values, strict=True)),
     )
 
 

@@ -1,10 +1,10 @@
 """Match each All Three Zones (A3Z) shot to the same shot in MoneyPuck, to get its xG.
 
-    python scripts/a3z_match_moneypuck.py [--season 2024] [--tolerance 3]
-    python scripts/a3z_match_moneypuck.py <a3z_shots.csv> <moneypuck_shots.csv> <out.csv>
+    xg-a3z-match [--season 2024] [--tolerance 3]
+    xg-a3z-match <a3z_shots.csv> <moneypuck_shots.csv> <out.csv>
 
 With no paths it reads data/a3z/<season>/a3z_shots.csv and data/raw/moneypuck/shots_<season>.csv
-and writes data/a3z/<season>/a3z_matched.csv (see scripts/paths.py).
+and writes data/a3z/<season>/a3z_matched.csv (see xg/paths.py).
 
 Input is the table from a3z_load_shots.py. A shot matches a MoneyPuck shot when the game,
 period, team and shooter number agree and the game clock is within --tolerance seconds (A3Z's
@@ -20,13 +20,10 @@ A3Z data stays out of the repo (see a3z_load_shots.py).
 """
 import argparse
 import collections
-import os
-import sys
 
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import A3Z, MONEYPUCK  # noqa: E402
+from xg.paths import A3Z, MONEYPUCK
 
 TEAM_CODES = {"NJ": "NJD", "TB": "TBL", "LA": "LAK", "SJ": "SJS"}
 REG_PERIOD_S = 1200
@@ -100,7 +97,7 @@ def main():
     a3z["mp_goal"] = [m.goal if m else None for m in matched]
     a3z["mp_empty_net"] = [m.shotOnEmptyNet if m else None for m in matched]
     a3z["mp_event"] = [m.event if m else None for m in matched]
-    a3z["time_diff_s"] = [abs(m.time - g) if m else None for m, g in zip(matched, a3z.game_s)]
+    a3z["time_diff_s"] = [abs(m.time - g) if m else None for m, g in zip(matched, a3z.game_s, strict=True)]
 
     ok = a3z[a3z.mp_shot_id.notna()]
     print(f"A3Z shots {len(a3z)}, matched {len(ok)} ({len(ok) / len(a3z):.1%})")

@@ -26,10 +26,11 @@ Writes to the warehouse:
     captions.game_sec   game time when each caption was spoken
     captions.live       true = clock running; false = stoppage/replay (frozen clock)
 
-Usage: python scripts/align_video.py <youtube_video_id> [--workers N]
+Usage: python -m xg.align_video <youtube_video_id> [--workers N]
 """
 import argparse
 import io
+import itertools
 import os
 import re
 import subprocess
@@ -41,11 +42,7 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
-import db
-import ops
-import paths
-import ratelimit
-import raw_store
+from xg import db, ops, paths, ratelimit, raw_store
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 FORMAT = "298/136/22"  # 1280x720 video (mp4 video-only, then fallbacks)
@@ -350,7 +347,8 @@ class Scoreboard:
                 try:
                     proc = subprocess.run(
                         [FFMPEG, "-loglevel", "error", "-rw_timeout", "30000000", "-ss", f"{v:.2f}", "-i", url,
-                         "-frames:v", "1", "-vf", f"scale={WIDTH}:{HEIGHT}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         "-frames:v", "1", "-vf", f"scale={WIDTH}:{HEIGHT}",
+                         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                         capture_output=True, timeout=90,
                     )
                 except subprocess.TimeoutExpired:
@@ -488,7 +486,7 @@ class Scoreboard:
 def play_segments(events):
     faceoffs = sorted({t for _, t, ev in events if ev == "FAC"})
     end = max(t for _, t, _ in events)
-    return [(a, b) for a, b in zip(faceoffs, faceoffs[1:] + [end]) if b > a]
+    return [(a, b) for a, b in itertools.pairwise([*faceoffs, end]) if b > a]
 
 
 def align(bug: Scoreboard, segments):
@@ -569,10 +567,10 @@ def quality(bug: Scoreboard, seg_rows, goals, away: str, home: str) -> dict:
     # out stretches of play) skip it forward, but a misread digit usually breaks the order. So the
     # check counts readings lower than the one before; offset drops between segments are cuts.
     readings = bug.readings()
-    reversals = sum(1 for a, b in zip(readings, readings[1:]) if b["g"] < a["g"] - 1.5)
+    reversals = sum(1 for a, b in itertools.pairwise(readings) if b["g"] < a["g"] - 1.5)
     reversal_rate = reversals / len(readings) if readings else 0.0
     pinned = [r[3] for r in seg_rows if r[5] == "clock"]
-    cuts = sum(1 for a, b in zip(pinned, pinned[1:]) if a - b > 3.0)
+    cuts = sum(1 for a, b in itertools.pairwise(pinned) if a - b > 3.0)
 
     def mp_score(g):  # (away, home) after all goals before game second g
         s = (0, 0)
@@ -626,7 +624,7 @@ def caption_game_times(captions, seg_rows):
     out = []
     for seq, start in captions:
         game_sec, live = None, False
-        for k, a, b, offset, _, _ in seg_rows:
+        for _id, a, b, offset, _, _ in seg_rows:
             if offset is None:
                 continue
             if a + offset <= start <= b + offset:
@@ -671,7 +669,7 @@ def main(video_id: str, workers: int = FRAME_WORKERS) -> dict:
         "SELECT event_id, time, event FROM events WHERE game_id = ? ORDER BY event_id", (game_id,)
     ).fetchall()
     if not events:
-        raise RuntimeError(f"No events for game {game_id}; run build_db.py first.")
+        raise RuntimeError(f"No events for game {game_id}; run moneypuck.py first.")
     goals = con.execute(
         "SELECT time, away_team_goals, home_team_goals FROM events WHERE game_id = ? AND event = 'GOAL' "
         "ORDER BY event_id", (game_id,),
@@ -687,7 +685,8 @@ def main(video_id: str, workers: int = FRAME_WORKERS) -> dict:
 
     with con:
         alignment_id = con.execute(
-            f"INSERT INTO alignments (video_id, created_at, raw_files, code_version, run_id, {', '.join(METRIC_COLUMNS)}) "
+            "INSERT INTO alignments (video_id, created_at, raw_files, code_version, run_id, "
+            f"{', '.join(METRIC_COLUMNS)}) "
             f"VALUES (?, ?, ?, ?, ?, {', '.join('?' * len(METRIC_COLUMNS))}) RETURNING alignment_id",
             (video_id, db.now_iso(), db.file_records([bug.index_path]), db.code_version(), ops.current_run_id,
              *(metrics[c] for c in METRIC_COLUMNS)),

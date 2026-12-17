@@ -1,0 +1,26 @@
+{
+  "constant": false,
+  "features": [
+    "screen_opponent",
+    "cross_ice_pass",
+    "behind_net_feed",
+    "one_timer",
+    "slot_feed",
+    "breakaway",
+    "deflect_off_teammate",
+    "second_chance_scramble",
+    "odd_man_rush"
+  ],
+  "format_version": 1,
+  "parameters": {
+    "screen_opponent": 1.5061033891604305,
+    "cross_ice_pass": 0.628612069416635,
+    "behind_net_feed": -0.033299249468401015,
+    "one_timer": 0.09567072773222393,
+    "slot_feed": 0.28589148601516645,
+    "breakaway": 0.5299859382888412,
+    "deflect_off_teammate": -0.7790025616639158,
+    "second_chance_scramble": -0.34819529891048207,
+    "odd_man_rush": 1.0060382477637528
+  }
+}

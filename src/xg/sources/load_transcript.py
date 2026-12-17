@@ -7,10 +7,10 @@ The NHL game ID is worked out from the video title (teams, plus the date or the 
 using the NHL's public schedule API, and saved with the captions. Pass --game-id to set it
 yourself, or when the title is ambiguous (the script lists the candidates).
 
-Timestamps are seconds into the video, not game clock. Run scripts/align_video.py
+Timestamps are seconds into the video, not game clock. Run `python -m xg.align_video`
 afterwards to fill captions.game_sec / live (a reload keeps them, unless the game changed).
 
-Usage: python scripts/load_transcript.py <youtube link or id> [--game-id NHL_GAME_ID]
+Usage: xg-transcript <youtube link or id> [--game-id NHL_GAME_ID]
 """
 import argparse
 import re
@@ -19,12 +19,8 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
-import db
-import ops
-import paths
-import ratelimit
-import raw_store
-from games import nhl_get_cached, upsert_game
+from xg import db, ops, paths, ratelimit, raw_store
+from xg.sources.games import nhl_get_cached, upsert_game
 
 TEAMS = {
     "Ducks": "ANA", "Coyotes": "ARI", "Bruins": "BOS", "Sabres": "BUF", "Flames": "CGY",
@@ -282,7 +278,7 @@ def main() -> None:
     try:
         game_id = game_id_for(video_id, args.game_id)
     except (NoCaptions, GameUnresolved, ratelimit.Blocked) as e:
-        raise SystemExit(str(e))
+        raise SystemExit(str(e)) from None
     print(f"{fetch(video_id)['title']} -> NHL game {game_id}")
     load(video_id, game_id)
 

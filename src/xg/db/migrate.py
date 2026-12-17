@@ -1,15 +1,12 @@
 """Apply or inspect database migrations (Postgres with DATABASE_URL, else the SQLite files).
 
 Usage:
-    python scripts/db/migrate.py            apply pending migrations to both databases
-    python scripts/db/migrate.py status     list each migration and whether it is applied
+    xg-migrate            apply pending migrations to both databases
+    xg-migrate status     list each migration and whether it is applied
 """
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-import db  # noqa: E402
+from xg import db
 
 
 def main() -> None:

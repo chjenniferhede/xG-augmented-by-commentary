@@ -4,7 +4,7 @@ Two databases, warehouse (the data) and ops (runs, steps, requests, the video qu
 DATABASE_URL set they are the schemas `warehouse` and `ops` of one Postgres database (Supabase);
 otherwise SQLite files in data/db/ (tests, offline work).
 
-Each database has a folder of numbered SQL migrations in scripts/db/migrations/<name>/. A file
+Each database has a folder of numbered SQL migrations in xg/db/migrations/<name>/. A file
 named NNNN_x.postgres.sql replaces NNNN_x.sql on Postgres. Connecting applies any that are
 pending, so the scripts never create or alter tables themselves. The applied versions are
 recorded in each database's schema_version table.
@@ -22,8 +22,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-import paths
-import raw_store
+from xg import paths, raw_store
 
 MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 DATABASES = {"warehouse": paths.WAREHOUSE_DB, "ops": paths.OPS_DB}
@@ -195,11 +194,6 @@ class PgConnection:
     def close(self):
         self._con.close()
 
-    @property
-    def raw(self):
-        """The underlying psycopg connection (COPY, advisory locks)."""
-        return self._con
-
 
 def connect(name: str):
     """The calling thread's connection to a database (warehouse or ops), migrated to the latest version."""
@@ -286,7 +280,7 @@ def file_records(raw_files) -> str:
 
 def new_load(con, kind: str, *, game_id=None, video_id=None, raw_files=(), source_urls=()) -> str:
     """Record one batch of loaded data (kind: games, events, shots or captions); returns its load_id."""
-    import ops  # late import: ops imports db
+    from xg import ops  # late import: ops imports db
 
     files = [Path(p) for p in raw_files if p]
     fetched = max((p.stat().st_mtime for p in files), default=None)

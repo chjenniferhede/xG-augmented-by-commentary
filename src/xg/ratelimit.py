@@ -24,7 +24,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-import ops
+from xg import ops
 
 YOUTUBE_KINDS = {"yt_page", "yt_caption", "yt_frame"}  # scraping (yt_api is the official API)
 

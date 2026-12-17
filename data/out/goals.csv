@@ -1,0 +1,130 @@
+game_id,event_id,shooter,team,period,clock,xg_moneypuck,xg_refined,change,feature_shift,features
+2017030415,221,Reilly Smith,VGK,2,19:31,0.1699,0.3735,0.2036,1.3770,backdoor:post shooter_wide_open_slot:post
+2019030155,109,Max Pacioretty,VGK,1,19:29,0.0562,0.1841,0.1279,1.6400,backdoor:post deflect_off_teammate:post
+2019030155,122,Mark Stone,VGK,2,0:57,0.2386,0.3540,0.1155,0.8670,cross_ice_pass:post shooter_wide_open_slot:post
+2019030155,104,Alex DeBrincat,CHI,1,18:19,0.3874,0.5009,0.1135,0.7695,cross_ice_pass:post slot_feed:post
+2024030157,13,Jordan Kyrou,STL,1,1:10,0.2295,0.3419,0.1124,0.8640,backdoor:post
+2024030167,205,Nathan MacKinnon,COL,3,0:31,0.1665,0.2653,0.0988,0.9000,breakaway:post
+2017030415,160,Alex Ovechkin,WSH,2,10:14,0.5498,0.6466,0.0968,0.7119,cross_ice_pass:post one_timer:post
+2025030411,80,Nikolaj Ehlers,CAR,1,12:08,0.1448,0.2343,0.0896,0.9000,breakaway:post
+2019030155,165,Alec Martinez,VGK,2,7:28,0.0729,0.1424,0.0695,1.0550,cross_ice_pass:post one_timer:post shooter_unpressured:post
+2025030413,229,Mitch Marner,VGK,2,14:32,0.1296,0.1974,0.0679,0.8100,breakaway:pre
+2025030111,360,Mattias Samuelsson,BUF,3,16:36,0.0439,0.1058,0.0620,1.2555,cross_ice_pass:post screen_opponent:post traffic_heavy:post
+2025030415,288,Andrei Svechnikov,CAR,3,11:08,0.2388,0.2958,0.0571,0.6000,cross_ice_pass:post
+2020030316,177,Cole Caufield,MTL,2,9:36,0.0756,0.1265,0.0509,0.8798,quick_release:post breakaway:post
+2017030226,346,Evgeny Kuznetsov,WSH,4,5:27,0.1502,0.1990,0.0488,0.6480,breakaway:post
+2017030415,134,Jakub Vrana,WSH,2,6:24,0.0812,0.1275,0.0463,0.8100,breakaway:post
+2025030415,37,Pavel Dorofeyev,VGK,1,6:52,0.6494,0.6946,0.0452,0.5130,cross_ice_pass:post
+2021030177,9,Jamie Benn,DAL,1,0:40,0.0509,0.0958,0.0450,0.9900,cross_ice_pass:post shooter_wide_open_slot:post
+2020030316,374,Artturi Lehkonen,MTL,4,1:39,0.0982,0.1423,0.0441,0.7290,cross_ice_pass:post quick_release:post
+2022030415,210,Reilly Smith,VGK,2,12:13,0.2077,0.2485,0.0408,0.5400,cross_ice_pass:post
+2025020651,296,Emil Heineman,NYI,3,17:15,0.0557,0.0888,0.0331,0.8100,cross_ice_pass:post quick_release:post
+2022030415,158,Aaron Ekblad,FLA,2,2:15,0.0432,0.0700,0.0268,0.8190,screen_opponent:post traffic_heavy:post
+2025030415,184,Andrei Svechnikov,CAR,2,11:58,0.0628,0.0892,0.0265,0.6885,quick_release:post screen_opponent:post
+2016030245,324,Rickard Rakell,ANA,3,19:45,0.0438,0.0701,0.0263,0.8055,traffic_heavy:post screen_opponent:post
+2025020969,244,Will Smith,SJS,3,3:29,0.2005,0.2235,0.0230,0.4455,screen_opponent:post
+2020030316,247,Alec Martinez,VGK,3,1:08,0.3258,0.3476,0.0217,0.4050,shooter_wide_open_slot:post
+2025030411,129,Ivan Barbashev,VGK,2,0:30,0.0489,0.0700,0.0211,0.6885,slot_feed:post shooter_wide_open_slot:post
+2016030317,148,Chris Kunitz,PIT,2,9:55,0.1981,0.2186,0.0205,0.4320,cross_ice_pass:post
+2021030177,189,Matthew Tkachuk,CGY,2,8:44,0.0432,0.0634,0.0202,0.7125,quick_release:post cross_ice_pass:post
+2020030316,78,Shea Weber,MTL,1,14:06,0.0929,0.1099,0.0170,0.4950,screen_opponent:post
+2016030317,151,Mark Stone,OTT,2,10:15,0.0986,0.1156,0.0170,0.4860,cross_ice_pass:post
+2025030411,7,Nikolaj Ehlers,CAR,1,0:25,0.0701,0.0869,0.0167,0.5400,breakaway:post clear_sight:post
+2025020651,312,Matthew Schaefer,NYI,4,4:11,0.1471,0.1634,0.0163,0.4320,cross_ice_pass:post
+2022030117,248,Tyler Bertuzzi,BOS,3,0:55,0.1284,0.1446,0.0162,0.4455,screen_opponent:post
+2022030415,237,Mark Stone,VGK,2,17:15,0.0922,0.1082,0.0160,0.4860,cross_ice_pass:post
+2025030411,294,Shayne Gostisbehere,CAR,3,11:19,0.0625,0.0775,0.0151,0.5400,slot_feed:post shooter_unpressured:post
+2017030226,123,Alex Chiasson,WSH,2,2:13,0.1047,0.1188,0.0141,0.4500,shooter_wide_open_slot:post
+2021030177,153,Vladislav Namestnikov,DAL,2,2:17,0.0776,0.0914,0.0138,0.4860,cross_ice_pass:post
+2019030155,53,Jonathan Toews,CHI,1,10:32,0.3911,0.4036,0.0125,0.3600,second_chance_scramble:post
+2025030413,198,Tomas Hertl,VGK,2,10:26,0.1373,0.1493,0.0119,0.4050,shooter_wide_open_slot:post
+2018030237,80,Vince Dunn,STL,1,13:30,0.0289,0.0395,0.0106,0.6300,deflect_off_teammate:post
+2025030411,93,Shea Theodore,VGK,1,13:28,0.0177,0.0278,0.0100,0.7650,traffic_heavy:post deflect_off_defender:post
+2016030317,241,Justin Schultz,PIT,3,11:44,0.0400,0.0500,0.0099,0.5400,screen_own_defender:post
+2025030111,348,Tage Thompson,BUF,3,15:44,0.0617,0.0703,0.0086,0.4480,second_chance_scramble:post shooter_unpressured:post
+2016030317,390,Chris Kunitz,PIT,5,5:09,0.0308,0.0369,0.0061,0.4950,screen_opponent:post
+2019030121,25,Pierre-Luc Dubois,CBJ,1,2:39,0.8999,0.9049,0.0050,0.3645,deflect_off_defender:post
+2019030121,237,Yanni Gourde,T.B,3,0:23,0.5162,0.5202,0.0041,0.3240,traffic_heavy:post
+2022030415,103,Nicolas Hague,VGK,1,13:41,0.5479,0.5520,0.0040,0.3240,second_chance_scramble:post
+2019030155,261,Alex Tuch,VGK,3,1:34,0.3306,0.3342,0.0036,0.3240,deflect_off_defender:post
+2017030415,315,Lars Eller,WSH,3,12:23,0.3207,0.3242,0.0036,0.3240,second_chance_scramble:post
+2016030245,107,Leon Draisaitl,EDM,2,0:15,0.0361,0.0395,0.0034,0.4000,off_skate_or_body:post
+2025020651,106,Adam Pelech,NYI,2,1:10,0.0191,0.0224,0.0033,0.4703,screen_opponent:post
+2025020969,33,Oliver Kapanen,MTL,1,6:18,0.0422,0.0454,0.0032,0.3847,deflect_off_defender:post
+2016030317,258,Ryan Dzingel,OTT,3,14:41,0.2555,0.2586,0.0031,0.3240,second_chance_scramble:post
+2024030167,249,Mikko Rantanen,DAL,3,7:49,0.0441,0.0464,0.0023,0.3600,shooter_wide_open_slot:post
+2017030226,170,Kris Letang,PIT,2,11:52,0.0396,0.0418,0.0022,0.3645,deflect_off_defender:post
+2019030121,223,Oliver Bjorkstrand,CBJ,2,19:12,0.0150,0.0171,0.0022,0.4455,screen_opponent:post
+2025030413,531,Shea Theodore,VGK,5,5:38,0.0200,0.0220,0.0020,0.4050,deflect_off_defender:post
+2017030415,175,David Perron,VGK,2,12:56,0.0851,0.0864,0.0013,0.3240,traffic_heavy:post
+2024030157,333,Vladislav Namestnikov,WPG,3,18:04,0.0176,0.0186,0.0010,0.3645,deflect_off_defender:post
+2025030411,152,William Karlsson,VGK,2,4:35,0.1316,0.1324,0.0008,0.3150,slot_feed:post
+2016030245,308,Cam Fowler,ANA,3,17:19,0.0357,0.0362,0.0006,0.3240,traffic_heavy:post
+2024030167,273,Mikko Rantanen,DAL,3,13:46,0.0100,0.0100,-0.0000,0.3060,off_skate_or_body:post
+2022030415,329,Sam Bennett,FLA,3,11:39,0.0215,0.0211,-0.0004,0.2880,traffic_heavy:post
+2025020969,123,Phillip Danault,MTL,2,5:09,0.0323,0.0316,-0.0006,0.2880,traffic_heavy:post
+2024030157,226,Radek Faksa,STL,2,19:25,0.0433,0.0425,-0.0008,0.2880,breakaway:post
+2025030413,200,Mitch Marner,VGK,2,10:42,0.0060,0.0044,-0.0016,0.0000,
+2025020969,203,Macklin Celebrini,SJS,2,18:23,0.0360,0.0337,-0.0023,0.2400,quick_release:post
+2022030117,157,David Krejci,BOS,2,7:52,0.1249,0.1223,-0.0026,0.2835,one_timer:post
+2025030413,315,Taylor Hall,CAR,3,7:29,0.0781,0.0752,-0.0028,0.2677,slot_feed:post
+2025020969,158,Michael Misa,SJS,2,10:28,0.1809,0.1780,-0.0029,0.2880,off_skate_or_body:post
+2024030167,290,Wyatt Johnston,DAL,3,16:04,0.0982,0.0949,-0.0033,0.2700,cross_ice_pass:post
+2019030155,146,Patrick Kane,CHI,2,4:02,0.2564,0.2518,-0.0046,0.2835,slot_feed:post
+2016030245,470,Corey Perry,ANA,5,6:57,0.0982,0.0934,-0.0048,0.2520,slot_feed:post
+2019030121,56,Brayden Point,T.B,1,6:27,0.5511,0.5462,-0.0049,0.2880,second_chance_scramble:post
+2025030413,319,Jordan Staal,CAR,3,7:42,0.0205,0.0151,-0.0053,0.0000,
+2022030415,198,Alec Martinez,VGK,2,10:28,0.0507,0.0449,-0.0058,0.1800,deflect_off_defender:pre
+2025030415,215,Sebastian Aho,CAR,2,17:51,0.0644,0.0576,-0.0068,0.1890,one_timer:post
+2025030411,194,Jordan Staal,CAR,2,12:42,0.1215,0.1129,-0.0086,0.2250,shooter_unpressured:post
+2022030117,67,Brandon Montour,FLA,1,12:23,0.3551,0.3465,-0.0086,0.2700,quick_release:post
+2022030415,318,Sam Reinhart,FLA,3,8:47,0.0233,0.0135,-0.0097,-0.2430,bouncing_puck:post
+2025020651,274,Nicholas Robertson,TOR,3,12:12,0.2077,0.1972,-0.0104,0.2430,quick_release:post
+2024030157,42,Mathieu Joseph,STL,1,7:16,0.0238,0.0133,-0.0106,-0.2880,clear_sight:post
+2025030111,325,Tage Thompson,BUF,3,12:02,0.0448,0.0333,-0.0115,0.0000,
+2022030117,124,Sam Reinhart,FLA,2,1:14,0.1732,0.1610,-0.0122,0.2200,screen_opponent:post
+2022030117,394,Carter Verhaeghe,FLA,4,8:35,0.0479,0.0357,-0.0122,0.0000,
+2018030237,465,Pat Maroon,STL,5,5:50,0.0652,0.0488,-0.0164,0.0000,
+2025030415,66,Jordan Staal,CAR,1,11:46,0.0674,0.0504,-0.0169,0.0000,
+2024030157,177,Cole Perfetti,WPG,2,11:41,0.0763,0.0572,-0.0191,0.0000,
+2016030245,306,Ryan Getzlaf,ANA,3,16:44,0.0449,0.0254,-0.0195,-0.2835,shot_blocked_lane:post
+2025020651,187,Auston Matthews,TOR,2,17:19,0.0786,0.0590,-0.0196,0.0000,
+2019030121,776,Brayden Point,T.B,8,10:27,0.0377,0.0161,-0.0216,-0.5670,shot_blocked_lane:pre shot_blocked_lane:post
+2025020969,257,Alex Newhook,MTL,3,5:20,0.0885,0.0666,-0.0219,0.0000,
+2020030316,84,Reilly Smith,VGK,1,14:54,0.0947,0.0714,-0.0233,0.0000,
+2016030245,186,Drake Caggiula,EDM,2,12:28,0.0967,0.0730,-0.0237,0.0000,
+2025030411,245,Brett Howden,VGK,3,1:21,0.1000,0.0755,-0.0245,0.0000,
+2024030167,314,Mikko Rantanen,DAL,3,19:57,0.9214,0.8961,-0.0254,0.0000,
+2024030157,347,Cole Perfetti,WPG,3,19:57,0.1192,0.0905,-0.0287,0.0000,
+2025030411,333,Tomas Hertl,VGK,3,16:36,0.1201,0.0912,-0.0289,0.0000,
+2017030415,156,Nate Schmidt,VGK,2,9:40,0.1208,0.0917,-0.0291,0.0000,
+2024030167,160,Josh Manson,COL,2,9:50,0.1216,0.0923,-0.0292,0.0000,
+2024030157,550,Adam Lowry,WPG,5,16:10,0.1224,0.0930,-0.0294,0.0000,
+2025030111,377,David Pastrnak,BOS,3,19:52,0.3185,0.2890,-0.0295,0.1680,deflect_off_teammate:post
+2025020969,82,Collin Graf,SJS,1,15:32,0.1294,0.0985,-0.0309,0.0000,
+2017030415,297,Devante Smith-Pelly,WSH,3,9:52,0.2132,0.1753,-0.0379,0.0650,shooter_falling:post deflect_off_teammate:post
+2025030413,247,Mitch Marner,VGK,2,16:52,0.0617,0.0237,-0.0380,-0.6885,fanned_or_weak:post
+2025020651,148,Auston Matthews,TOR,2,9:30,0.1698,0.1307,-0.0391,0.0000,
+2016030245,124,Connor McDavid,EDM,2,2:55,0.8667,0.8270,-0.0397,0.0000,
+2025020969,315,Kiefer Sherwood,SJS,3,16:34,0.1749,0.1348,-0.0401,0.0000,
+2025020651,270,Matthew Schaefer,NYI,3,11:10,0.1763,0.1360,-0.0404,0.0000,
+2025020969,207,Alexander Wennberg,SJS,2,18:48,0.1907,0.1476,-0.0431,0.0000,
+2021030177,455,Johnny Gaudreau,CGY,4,15:09,0.1983,0.1538,-0.0444,0.0000,
+2025030111,266,Elias Lindholm,BOS,3,1:08,0.1995,0.1548,-0.0447,0.0000,
+2025030111,369,Alex Tuch,BUF,3,18:48,0.8385,0.7924,-0.0461,0.0000,
+2022030117,273,David Pastrnak,BOS,3,4:11,0.2270,0.1776,-0.0495,0.0000,
+2025030413,312,Jordan Martinook,CAR,3,7:03,0.2337,0.1832,-0.0506,0.0000,
+2025030111,84,Morgan Geekie,BOS,1,10:52,0.1481,0.0954,-0.0527,-0.1920,bouncing_puck:post
+2022030415,315,Ivan Barbashev,VGK,3,8:22,0.2566,0.2024,-0.0542,0.0000,
+2018030237,108,Mats Zuccarello,DAL,1,15:55,0.2708,0.2144,-0.0563,0.0000,
+2022030415,380,Nicolas Roy,VGK,3,18:58,0.2887,0.2298,-0.0589,0.0000,
+2021030177,150,Tyler Toffoli,CGY,2,1:46,0.1402,0.0798,-0.0604,-0.3240,clear_sight:post
+2022030415,87,Mark Stone,VGK,1,11:52,0.3159,0.2534,-0.0625,0.0000,
+2025030413,390,Andrei Svechnikov,CAR,3,18:18,0.7339,0.6696,-0.0642,0.0000,
+2025030415,304,Pavel Dorofeyev,VGK,3,13:49,0.3483,0.2821,-0.0662,0.0000,
+2025020969,336,Adam Gaudette,SJS,3,19:56,0.7126,0.6458,-0.0669,0.0000,
+2025020969,280,Alex Newhook,MTL,3,10:56,0.6827,0.6126,-0.0700,0.0000,
+2022030415,255,Michael Amadio,VGK,2,19:58,0.4323,0.3589,-0.0734,0.0000,
+2025020969,254,Ivan Demidov,MTL,3,5:02,0.6137,0.5387,-0.0750,0.0000,
+2022030415,348,Mark Stone,VGK,3,14:06,0.8563,0.7745,-0.0818,-0.2430,bouncing_puck:post
+2022030117,343,Brandon Montour,FLA,3,19:00,0.2383,0.1528,-0.0855,-0.2430,bouncing_puck:post

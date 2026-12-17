@@ -2,7 +2,7 @@
  * Postgres access for the annotator. Reads DATABASE_URL from the repo-root .env, the same
  * variable and the same database the Python pipeline uses.
  *
- * This program never issues DDL. The schema belongs to scripts/db/migrations/, which the Python
+ * This program never issues DDL. The schema belongs to src/xg/db/migrations/, which the Python
  * layer applies on connect; if the tables are missing we say so and stop rather than guessing.
  */
 

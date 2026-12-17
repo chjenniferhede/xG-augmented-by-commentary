@@ -15,8 +15,7 @@ import os
 import sys
 from contextlib import contextmanager
 
-import db
-import paths
+from xg import db, paths
 
 log = logging.getLogger("xg")
 current_run_id = None  # set by start_run; recorded on loads, steps and requests
@@ -101,7 +100,7 @@ class StepResult:
 @contextmanager
 def step(stage: str, video_id=None, game_id=None):
     """Record one unit of work. The body may set result.status = 'skipped' and result.note."""
-    import ratelimit
+    from xg import ratelimit  # deferred: ratelimit imports ops at module level
 
     con = connect()
     with con:
@@ -171,7 +170,7 @@ def get_video(video_id: str):
     con.row_factory = None
     row = con.execute("SELECT video_id, title, game_id, attempts, state FROM videos WHERE video_id = ?",
                       (video_id,)).fetchone()
-    return dict(zip(("video_id", "title", "game_id", "attempts", "state"), row)) if row else None
+    return dict(zip(("video_id", "title", "game_id", "attempts", "state"), row, strict=True)) if row else None
 
 
 def due_videos(state: str, limit: int):
@@ -184,5 +183,5 @@ def due_videos(state: str, limit: int):
         "ORDER BY published_at DESC LIMIT ?",
         (state, db.now_iso(), limit),
     ).fetchall()
-    return [dict(zip(("video_id", "title", "game_id", "attempts"), r)) for r in rows]
+    return [dict(zip(("video_id", "title", "game_id", "attempts"), r, strict=True)) for r in rows]
 

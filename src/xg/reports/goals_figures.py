@@ -1,7 +1,7 @@
 """Slide figures for the goals-only results.
 
     make goals          runs the model, then this script
-    python scripts/goals_figures.py
+    xg-goals-figures
 
 Reads data/out/goals.csv and data/out/goals_summary.json (both written by `npm run goals`) and
 writes one PNG per figure to data/out/figures/. No number is typed in here: everything shown
@@ -21,8 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
-from paths import DATA  # noqa: E402
+from xg.paths import DATA
 
 OUT = DATA / "out"
 FIG = OUT / "figures"
@@ -82,7 +81,7 @@ def hbars(ax, labels, values, colours, xmax, fmt="{:,}"):
     """Horizontal bars, top to bottom in the order given, value printed at the end."""
     y = list(range(len(labels)))[::-1]
     ax.barh(y, values, color=colours, height=0.62)
-    for yi, v in zip(y, values):
+    for yi, v in zip(y, values, strict=True):
         ax.text(v + xmax * 0.012, yi, fmt.format(v), va="center", fontsize=20, fontweight="bold", color=INK)
     ax.set_yticks(y, labels)
     ax.set_xlim(0, xmax * 1.1)
