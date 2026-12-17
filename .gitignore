@@ -16,6 +16,9 @@ data/*
 # The exception: the finished results. Small, derived, no caption text, and the point of
 # the project -- so they ship with the repo and a reader sees them without running anything.
 !data/out/
+# ...except anything derived from All Three Zones, which is licensed to us and never public.
+# The A3Z cross-check (xg.a3z.crosscheck) writes per-shot tables there.
+data/out/a3z/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
