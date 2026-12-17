@@ -9,11 +9,11 @@
  *   z = alpha + beta * logit(x_goal) + gate * sum_i (w_i * confidence_i)
  *   p = sigmoid(z)
  *
- * THE WEIGHTS BELOW ARE PRIORS, NOT MEASUREMENTS. They are set from what is publicly known about
- * shot quality in hockey and sized so that the big, well-evidenced effects (backdoor, breakaway,
- * a scrambling goalie) dominate the speculative ones. They are versioned so that calibrate.ts can
- * replace them with a fit once there are enough annotated shots to support one, and because
- * `features` is stored in the database, re-scoring against a new table costs nothing.
+ * Nine weights below are FITTED (see FITTED) on All Three Zones tracking; three of those are held
+ * at zero (see HELD_AT_ZERO). The rest are still HAND-SET PRIORS, from what is publicly known about
+ * shot quality in hockey and sized so that the big, well-evidenced effects (backdoor, a scrambling
+ * goalie) dominate the speculative ones. Weights are versioned, and because `features` is stored
+ * in the database, re-scoring against a new table costs nothing.
  */
 
 import { EXCLUSIVE_GROUPS, featureDef } from "./vocabulary.ts";

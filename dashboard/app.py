@@ -14,14 +14,7 @@ from pathlib import Path
 
 from flask import Flask, abort, flash, redirect, render_template, request, url_for
 
-SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-
-import db  # noqa: E402
-import ops  # noqa: E402
-import paths  # noqa: E402
-import pipeline  # noqa: E402
-import ratelimit  # noqa: E402
+from xg import db, ops, paths, pipeline, ratelimit
 
 app = Flask(__name__)
 app.secret_key = "local-dashboard"
@@ -120,7 +113,7 @@ def spawn(*args: str) -> None:
     """Start a pipeline command in the background; it outlives this request."""
     _spawned[:] = [p for p in _spawned if p.poll() is None]  # reap whatever has finished
     _spawned.append(subprocess.Popen(
-        [sys.executable, str(SCRIPTS / "pipeline.py"), *args, "--trigger", "ui"],
+        [sys.executable, "-m", "xg.pipeline", *args, "--trigger", "ui"],
         cwd=paths.ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     ))
     time.sleep(1.0)  # let it take the lock, so the page shows it running
@@ -157,7 +150,7 @@ def alignment_details(w, video_id=None) -> dict:
     sql = (f"SELECT v.video_id, {', '.join('a.' + c for c in ALIGNMENT_COLUMNS)} FROM videos v "
            "JOIN alignments a ON a.alignment_id = v.alignment_id {}")
     rows = w.execute(sql.format("WHERE v.video_id = ?"), (video_id,)) if video_id else w.execute(sql.format(""))
-    return {r[0]: dict(zip(ALIGNMENT_COLUMNS, r[1:])) for r in rows}
+    return {r[0]: dict(zip(ALIGNMENT_COLUMNS, r[1:], strict=True)) for r in rows}
 
 
 def youtube_usage() -> list:
@@ -249,7 +242,7 @@ def videos():
         params += [f"%{q.lower()}%"] * 3
     sql = (f"SELECT {', '.join(VIDEO_COLUMNS)} FROM videos {'WHERE ' + ' AND '.join(where) if where else ''} "
            "ORDER BY published_at DESC LIMIT 500")
-    rows = [dict(zip(VIDEO_COLUMNS, r)) for r in con.execute(sql, params).fetchall()]
+    rows = [dict(zip(VIDEO_COLUMNS, r, strict=True)) for r in con.execute(sql, params).fetchall()]
 
     w = warehouse()
     games = {}
@@ -257,7 +250,8 @@ def videos():
         ids = [r["game_id"] for r in rows if r["game_id"]]
         if ids:
             games = {g[0]: g for g in w.execute(
-                f"SELECT game_id, game_date, away_team, home_team FROM games WHERE game_id IN ({','.join('?' * len(ids))})",
+                "SELECT game_id, game_date, away_team, home_team FROM games "
+                f"WHERE game_id IN ({','.join('?' * len(ids))})",
                 ids)}
     aligned = alignment_details(w)
     for r in rows:
@@ -278,7 +272,7 @@ def video_page(video_id: str):
     row = con.execute(f"SELECT {', '.join(VIDEO_COLUMNS)} FROM videos WHERE video_id = ?", (video_id,)).fetchone()
     if row is None:
         abort(404)
-    v = dict(zip(VIDEO_COLUMNS, row))
+    v = dict(zip(VIDEO_COLUMNS, row, strict=True))
     steps = con.execute("SELECT run_id, stage, started_at, status, error, youtube_requests FROM steps "
                         "WHERE video_id = ? ORDER BY step_id DESC LIMIT 50", (video_id,)).fetchall()
 

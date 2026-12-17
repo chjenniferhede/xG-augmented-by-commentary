@@ -1,339 +1,190 @@
 # xG augmented by commentary
 
-Links every shot in an NHL game to what the broadcast commentators said about it, so that
-expected-goals (xG) data can be studied alongside the play-by-play commentary.
+This project studies whether NHL broadcast commentary adds useful context to expected goals
+(xG). It links shots to the words spoken around them, extracts details such as screens and
+cross-ice passes, and adjusts MoneyPuck's xG.
 
-Games come from the NHL's "FULL REPLAY" videos on YouTube. A weekly job finds new replays,
-loads their captions and MoneyPuck's shot data, and aligns the video to the game clock, slowly
-and with strict rate limits. A local dashboard shows what it did and can start a run.
+The project is descriptive, not a live prediction system: commentary during a replay can describe
+what already happened. The version using only words spoken before the shot is kept separate from
+the richer version that also uses replay commentary.
 
-## Data
+## Get started
 
-All data lives under one folder, `data/` in the repo by default (set `XG_DATA_DIR` to use
-another). None of it is in git.
-
-```
-data/
-  raw/                          source data as downloaded (the database is rebuilt from this)
-    moneypuck/                  season shot zips, games/<season>/<game_id>.csv
-    nhl/                        game boxscores, schedule responses
-    youtube/captions/           <video_id>.json: caption track + video metadata + NHL game ID
-    youtube/frames/<video_id>/  scoreboard crops (JPEG) + index.json with their OCR text;
-                                the JPEGs are deleted once alignment passes (XG_KEEP_FRAMES=1 keeps them)
-  db/                           SQLite files, used only when DATABASE_URL is unset (tests, offline)
-    moneypuck.sqlite            the warehouse (below)
-    pipeline.sqlite             operations: runs, steps, requests, video queue
-  logs/                         one log file per pipeline run
-```
-
-### Databases
-
-With `DATABASE_URL` set in `.env`, both databases live in Postgres (Supabase): the warehouse in
-schema `warehouse` and the operations data in schema `ops`. The pipeline connects as its own
-login, `xg_pipeline`, which owns those two schemas and can't read or change anything else in
-the database (the project shares it with another app). Neither schema is exposed through
-Supabase's Data API, and row level security is on.
-
-Without `DATABASE_URL`, the same tables are SQLite files in `data/db/`. The tests always use
-SQLite.
-
-Raw files stay on the machine that runs the pipeline: `data/raw/` is the source of truth, and
-`pipeline.py rebuild` re-creates the warehouse from it.
-
-### Warehouse
-
-```
-games ─┬─< events ──1:1── shots ──1:1── commentary_xg   joined on (game_id, event_id)
-       └── videos ─┬─< captions          one video per game
-                   └─< alignments        videos.alignment_id = the alignment in effect
-loads  provenance, referenced from games (boxscore, events, shots) and videos (captions)
-```
-
-| Table | Key | Contents |
-|---|---|---|
-| `games` | `game_id` | One row per game: season, `game_type` (`regular`, `playoff`, `preseason`), `game_date`, venue, teams, final score, `ended_in` (`REG`, `OT`, `SO`), and which loads supplied its boxscore, events and shots |
-| `videos` | `video_id` | The game's full replay on YouTube: title, `url`, the captions load, and `alignment_id` (the alignment in effect) |
-| `events` | `(game_id, event_id)` | MoneyPuck's play-by-play: every event (faceoffs, hits, shots, goals, whistles, penalties) with all of MoneyPuck's columns in snake_case, plus `video_sec` |
-| `shots` | `(game_id, event_id)` | MoneyPuck's shot dataset: every shot attempt with all its columns, including xG (`x_goal`), shooter, goalie and situation. A separate MoneyPuck file from `events`; shared columns can differ slightly |
-| `captions` | `(video_id, seq)` | Caption lines (`start_sec`, `end_sec`, `text`), plus `game_sec` and `live` once aligned |
-| `alignments` | `alignment_id` | Each alignment of a video to game time and its quality check: `passed`, `coverage`, `clock_reversals`, `score_match`, `video_cuts`, frame counts |
-| `loads` | `load_id` | Provenance: one row per batch of loaded data, with its source URLs, raw files and their SHA-256 hashes, code version (git commit) and pipeline run |
-| `timeline` (view) | | Events and caption lines on one timeline per game, in video order |
-| `shot_commentary` (view) | | Each shot in a video whose alignment passed, with its xG, a video link and the commentary around it |
-| `shot_commentary_split` (view) | | The same, but with the commentary before and after the shot in separate columns, so the annotator can keep the outcome out of what it predicts |
-| `commentary_xg` | `(game_id, event_id)` | What the commentary says about a shot, as numbers: the extracted features, the adjusted xG, and why. Written by [annotate/](annotate/) |
-| `calibrations` | `calib_version` | Each calibration of the adjusted xG and how it scored against real goals |
-
-MoneyPuck's column names are converted to snake_case (`xGoal` → `x_goal`,
-`homeTeamExpectedGoalsEV` → `home_team_expected_goals_ev`) by `build_db.snake()`. Flags such
-as `goal` or `shot_rush` are booleans.
-
-Time columns:
-
-- `events.time`: game seconds elapsed (the clock runs 20:00 → 0:00 in each period; overtime
-  follows, 5 minutes in the regular season and 20 in the playoffs).
-- `events.video_sec`: when the event happens in the video, on the same timeline as
-  `captions.start_sec`.
-- `captions.game_sec`: game time when the line was spoken.
-- `captions.live`: true if the line was spoken while the clock was running, false during a
-  stoppage (whistle, goal celebration, replay). During a stoppage the game time is the frozen
-  clock, and the commentary is often about a play that already happened.
-
-Only trust the times of a video whose alignment passed (`alignments.passed`, via
-`videos.alignment_id`); `shot_commentary` already filters on it.
-
-`shot_commentary` lists each shot with its period clock, shooter, result, shot type, distance,
-xG, the video time, a link that starts 5 s before the shot (so the build-up is included), and
-the caption lines overlapping 4 s before to 10 s after it.
-
-Example: every shot in a trusted video with the commentary spoken around it.
-
-```sql
-SELECT s.shooter_name, s.event, ROUND(CAST(s.x_goal AS NUMERIC), 3) AS xg, c.live, c.text
-FROM shots s
-JOIN events e USING (game_id, event_id)
-JOIN videos v ON v.game_id = s.game_id
-JOIN alignments a ON a.alignment_id = v.alignment_id AND a.passed
-JOIN captions c
-  ON c.video_id = v.video_id
- AND c.end_sec   >= e.video_sec - 3
- AND c.start_sec <= e.video_sec + 10
-ORDER BY s.game_id, e.video_sec, c.start_sec;
-```
-
-Caption lines are 5–10 second blocks, so a line that starts a few seconds before the event can
-still contain the call. Match on overlap, not only on start time.
-
-### Schema changes
-
-The schema is defined by numbered SQL files in `scripts/db/migrations/` (one folder per
-database). Connecting applies any pending ones and records them in `schema_version`; the
-scripts never create or alter tables themselves. To change the schema, add the next numbered
-file. `.venv/bin/python scripts/db/migrate.py status` lists what's applied.
-
-A file named `NNNN_x.postgres.sql` replaces `NNNN_x.sql` on Postgres. Migrations 0001 and
-0002 have both versions (identity columns, casts, views and row level security differ); a later
-change written in plain SQL can be a single file. 0002 (the redesign above) was generated from
-0001's MoneyPuck columns with `build_db.snake()`, so the loader and the schema use the same names.
-
-## The pipeline
-
-[scripts/pipeline.py](scripts/pipeline.py) runs four stages, newest videos first:
-
-1. **Discover** ([scripts/discover.py](scripts/discover.py)): the official YouTube Data API
-   lists the NHL channel's uploads (1 quota unit per 50 videos) and queues titles starting with
-   "FULL REPLAY". The API only returns the newest 20,000 uploads, so older replays are found by
-   a slow backfill with search (100 units per page, 5 pages per run). Both stay far inside the
-   free 10,000 units a day.
-2. **Captions** ([scripts/load_transcript.py](scripts/load_transcript.py)): the video's English
-   caption track, and the NHL game it shows, worked out from the title with the NHL's schedule
-   API (teams, then the date, or the season and "Game N" for playoffs). Titles that fit several
-   games are left as `game_unresolved` with the candidates listed.
-3. **Game data** ([scripts/build_db.py](scripts/build_db.py)): MoneyPuck's play-by-play and the
-   season's shot file. Older games MoneyPuck has no per-game file for (a 2012–13 playoff game,
-   for one) become `no_game_data`.
-4. **Alignment** ([scripts/align_video.py](scripts/align_video.py)): video time ↔ game time, by
-   reading the scoreboard clock (below).
-
-Each video moves through `discovered → transcribed → game_loaded → aligned`, or stops at
-`no_captions` (retried after 30 days), `game_unresolved`, `no_game_data` or
-`alignment_unverified`. A step that fails unexpectedly is retried the next day.
+You need Python 3.10 or later. To run the commentary tools, you also need Node.js and npm.
 
 ```sh
-.venv/bin/python scripts/pipeline.py run                    # all four stages
-.venv/bin/python scripts/pipeline.py run --max-align 0      # skip alignment (no frame reads)
-.venv/bin/python scripts/pipeline.py run --dry-run          # show what would run; no network
-.venv/bin/python scripts/pipeline.py status                 # queue, cooldown, recent runs
-.venv/bin/python scripts/pipeline.py add "<youtube link>" --game-id <nhl_game_id>
-.venv/bin/python scripts/pipeline.py process align <video_id> [<video_id> ...]
-.venv/bin/python scripts/pipeline.py rebuild                # rebuild the warehouse from data/raw, offline
+make setup
+cp .env.example .env
+make test
 ```
 
-`add` queues a video by hand; with `--game-id` it also unsticks a `game_unresolved` video.
-`process <captions|game_data|align>` takes chosen videos through whatever stages they still need
-up to that one, ignoring queue order and retry dates; `align` always re-runs. The dashboard's
-Videos page does the same from checkboxes, and each video's page can set its game ID.
-Defaults per run: captions for up to 20 videos, alignment for up to 3 games. Only one run can
-happen at a time.
-
-### Rate limits
-
-Every outbound request goes through [scripts/ratelimit.py](scripts/ratelimit.py). The limits
-below apply to **scheduled runs only** (`--trigger schedule`). Runs started by hand (dashboard,
-`make`, CLI, the standalone scripts) skip the spacing, caps, budget and cooldown. If YouTube
-refuses one of their requests, only that video is skipped. The refusal still starts the cooldown,
-once per run, so the next scheduled run backs off.
-
-| Requests | Minimum spacing (±30% jitter) | Cap |
-|---|---|---|
-| YouTube pages and captions | 10 s | 60 per hour |
-| YouTube video frames | 2 s, one at a time | 600 per hour |
-| YouTube Data API (official) | 0.2 s | quota |
-| NHL API, MoneyPuck | 1 s | |
-
-- **Per-run budget:** at most 800 YouTube scraping requests per run (`XG_YOUTUBE_BUDGET`), about
-  20 caption fetches plus 3 alignments.
-- **Spacing holds across processes:** it's read from the logged requests, so a scheduled run and
-  a dashboard run can't stack.
-- **Circuit breaker:** if YouTube refuses a request (IP block, HTTP 429/403, bot check), all
-  YouTube requests stop and a cooldown starts: 24 hours, doubling on each repeat block up to 7
-  days. Discovery and MoneyPuck stages keep running. Work done before the block is kept. The
-  block reason records YouTube's error (status code and message).
-
-### Telemetry
-
-The ops database records every run (trigger, arguments, status, summary), every step
-(stage, video, game, status, error, YouTube requests used) and every outbound request (kind,
-time, status, latency). Each run also writes `data/logs/run_<id>.log`.
-
-### Dashboard
+The tests run locally and need no keys or downloaded data. To fetch new games, add a
+`YOUTUBE_API_KEY` to `.env`, then run:
 
 ```sh
-.venv/bin/python dashboard/app.py      # http://127.0.0.1:5057 (local only)
+make run                 # find replays, load captions and shot data, align video to game time
+make run-dash            # local pipeline dashboard at http://127.0.0.1:5057
 ```
 
-Shows recent runs, each run's steps, requests and log, the video queue, request usage against
-the limits, and any YouTube cooldown. "Fetch new transcripts" starts a run without alignment;
-"Full run" includes it. Buttons are disabled while a run is in progress.
-
-### Weekly schedule (macOS)
+To run the commentary analysis, install its dependencies and set up a Postgres warehouse with
+`DATABASE_URL`, data loaded into it, and a model API key in `.env` (see
+[.env.example](.env.example)). The Python pipeline can use local SQLite; the commentary tools
+connect to Postgres.
 
 ```sh
-.venv/bin/python scripts/install_schedule.py install     # every Monday 03:00
-.venv/bin/python scripts/install_schedule.py status
-.venv/bin/python scripts/install_schedule.py uninstall
-launchctl kickstart gui/$(id -u)/com.xg-commentary.pipeline   # run it once now
+make annotate-setup
+make annotate-pilot      # try 50 shots
+make run-xg-dash         # local results dashboard at http://127.0.0.1:5058
 ```
 
-If the Mac is asleep at 03:00, launchd runs the job when it wakes. Output goes to
-`data/logs/launchd.log`. Because the repo is under `~/Documents`, macOS may block the background
-job from reading it ("Operation not permitted" in that log); allow it by giving
-`.venv/bin/python` access to the Documents folder (System Settings → Privacy & Security →
-Files and Folders, or Full Disk Access), or move the repo elsewhere.
+`make help` lists the available commands. For details about the annotation process and model
+settings, see [annotate/README.md](annotate/README.md).
 
-## Alignment
+## How the project is organized
 
-A replay runs longer than the game clock: stoppages, replays and celebrations add video while
-the clock is stopped.
+- **Collect and prepare data:** [src/xg/pipeline.py](src/xg/pipeline.py) finds NHL full-game
+  replays, loads captions and MoneyPuck shot data, and matches video time to the game clock.
+- **Read the commentary:** [annotate/](annotate/) extracts shot-related details and keeps the
+  exact supporting quote, so results can be checked.
+- **Fit and evaluate weights:** [src/xg/a3z/fit_weights.py](src/xg/a3z/fit_weights.py) keeps
+  data preparation, training/test splitting, training, prediction, and evaluation in separate
+  functions. `condition()` prepares the matched shots; `predict()` can load a saved model and add
+  predictions to a new shot table.
+- **Keep results reproducible:** the Python code is an installable package under `src/xg/`;
+  `make` provides the common commands. Generated summaries and figures are in `results/` and
+  `data/out/`.
 
-- Between two faceoffs the clock runs continuously, so for that stretch
-  `video time = game time + offset`. One reading of the clock during live play pins a
-  stretch's offset exactly.
-- Frames are read only where needed: one every 60 s of video, then bisection for stretches with
-  no reading yet (video time only moves forward with game time), then a scan every 3 s for any
-  left, usually right after goals, where long replays hide the scoreboard. About 250 frames
-  cover a game; at the rate limits, with each remote frame grab taking a few seconds, a game
-  takes about 25 minutes.
-- Frames are pulled one at a time from the 720p stream (`yt-dlp` for the stream URL, then
-  `ffmpeg -ss <t> -frames:v 1`); the video is never downloaded in full.
-- The scoreboard is found automatically: a few full frames are read with
-  [RapidOCR](https://github.com/RapidAI/RapidOCR) (PaddleOCR models on ONNX Runtime, CPU only),
-  and the strip holding a period label (`1ST`, `2ND`, `P3`, `OT`, `2OT`, …) next to a clock
-  becomes the crop for every later frame. Each crop is saved, and its OCR text is re-parsed on
-  every run, so parser changes never need YouTube again.
-- **Quality check** before a game counts as `aligned`: at least 90% of stretches pinned by a
-  clock reading, offsets never going backwards by more than 3 s, and, where the scoreboard's
-  score can be read, at least 90% agreement with MoneyPuck's score. Otherwise the game is
-  `alignment_unverified`: its values are written but flagged. The metrics are stored on the
-  alignment's row in `loads`.
+The pipeline keeps downloaded and processed data under `data/` (or the folder set by
+`XG_DATA_DIR`). Raw data is not committed to the repository.
 
-On the Canadiens–Sharks game (March 3, 2026), 63 of 64 stretches are pinned by the clock,
-125 of 127 scoreboard scores match MoneyPuck, and goals land within a few seconds of their live
-calls in the captions.
+## Computing needs and design choices
 
-An earlier approach matched player names in the captions to events. It was off by 15–70 s,
-because replay commentary repeats names, captions drop out in crowd noise, and names are often
-misspelled. It is not included.
+A laptop is enough: scoreboard reading runs on the CPU, and commentary is sent to the configured
+language-model API (the default free tier has a limited daily quota). Python libraries are listed
+in [pyproject.toml](pyproject.toml); the commentary app's JavaScript libraries are in
+[annotate/package.json](annotate/package.json).
 
-## Setup
+Downloaded raw files are the source of truth; `make rebuild` recreates the local database from
+them. A feature is kept only when its quoted evidence appears in the supplied commentary.
+Pre-shot and replay commentary are scored separately so replay talk cannot be presented as
+pre-shot evidence.
+
+## Results and validation
+
+The feature-weight model was trained using All Three Zones shot tracking matched to MoneyPuck
+shots from the 2024–25 season. Entire games—not individual shots—were assigned to training or
+test sets. The fit used 80% of games; the results below are from the other 20% (seed 2024).
+For both measures, lower is better: log loss penalizes confident misses, while the Brier score
+measures average squared error between predicted chances and outcomes.
+
+| Model, on held-out games | Log loss | Brier score |
+|---|---:|---:|
+| MoneyPuck xG | 0.2265 | 0.0614 |
+| MoneyPuck plus an overall correction | 0.2263 | 0.0617 |
+| MoneyPuck plus all fitted feature weights | **0.2143** | **0.0596** |
+| All fitted weights plus an overall correction | **0.2084** | **0.0589** |
+
+The 0.2143 result uses every raw fitted weight; it is **not the exact set of weights currently
+used by the app**. The 0.2084 result also includes an overall correction not used by the app.
+The app holds three effects at zero (see
+[annotate/src/coefficients.ts](annotate/src/coefficients.ts)). Two were held because their
+training-set p-values showed no clear effect (`one_timer`: 0.28; `behind_net_feed`: 0.77). The
+teammate-tip weight was held because A3Z and MoneyPuck can identify different shooters on a tip.
+These decisions use training evidence or a data-matching concern, not the held-out test scores.
+The exact app configuration's test score is not reported because the shot-level test data is
+private and unavailable in this repository.
+The overall-correction row is a control: it shows that a single global adjustment does not
+explain the improvement from the feature weights.
+
+These scores test features recorded by A3Z; they do **not** by themselves show that the
+commentary-reading system identifies those features accurately. That needs its own held-out
+evaluation. Replay-inclusive commentary is for explanation, not prediction; only pre-shot
+commentary avoids using information revealed after the shot.
+
+The score files and fitted weights are committed in [results/](results/), so they can be read
+without the private shot-level input. See [results/README.md](results/README.md) for what each
+file contains.
+
+## Refit the feature weights
+
+The fit uses licensed All Three Zones (A3Z) game sheets. If you have authorized access, keep
+them private and place the 2024–25 sheets here:
+
+```text
+data/a3z/2024/game_sheets/
+```
+
+Make sure MoneyPuck's 2024 season shot file is also available under `data/raw/moneypuck/`, then
+run:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env        # add YOUTUBE_API_KEY (free: Google Cloud → YouTube Data API v3)
-.venv/bin/python -m unittest discover tests
+xg-a3z-load-shots
+xg-a3z-match
+xg-a3z-fit                 # fit with an overall correction
+xg-a3z-fit --no-constant  # fit feature weights without that correction
 ```
 
-Use the virtual environment: the OCR packages need numpy 2 and OpenCV, which can conflict with
-a base Anaconda install. The single-game scripts also run on their own:
+The commands create intermediate shot tables under `data/a3z/` and write `model.json`, the
+summary CSVs, and held-out scores to `results/`. Use `--season 2023` (for example) to select
+another season. Do not commit the A3Z sheets or intermediate shot-level files.
 
-```sh
-.venv/bin/python scripts/load_transcript.py "https://www.youtube.com/watch?v=<id>" [--game-id <id>]
-.venv/bin/python scripts/build_db.py <nhl_game_id>
-.venv/bin/python scripts/align_video.py <video_id>
+`predict()` accepts either the fitted model or its saved file. Give it a new frame containing
+`xg_moneypuck` and the feature columns:
+
+```python
+from xg.a3z.fit_weights import predict
+
+predictions = predict("results/a3z_fit_2024_no_constant/model.json", new_shots)
 ```
 
-Quote links: in zsh, an unquoted `?` is read as a filename pattern and the command fails.
+Regenerate the committed slide figures with `xg-goals-figures`. Run `make goals` to rebuild both
+the goal ranking table and the figures.
 
-## Commentary-adjusted xG
+## Data sources and access
 
-[annotate/](annotate/) is a Node program that reads the commentary around each shot and turns it
-into an adjusted xG. MoneyPuck's model, like every public xG model, is built from the NHL's
-public play-by-play: it knows distance, angle, shot type, rebounds, rushes, strength and empty
-net, but nothing about screens, pre-shot passing, goalie position or shooter pressure. Those are
-the biggest gaps in public xG and the things commentators actually talk about.
+- **MoneyPuck:** public NHL shot and play-by-play data, available at
+  [moneypuck.com/data.htm](https://moneypuck.com/data.htm). The project downloads the data it
+  needs; credit MoneyPuck when using it.
+- **NHL:** public game and schedule information from the
+  [NHL web API](https://api-web.nhle.com/).
+- **YouTube:** replay discovery uses the
+  [YouTube Data API](https://developers.google.com/youtube/v3) and requires your own API key.
+  Captions and video frames are retrieved through unofficial tools; review YouTube's terms and
+  keep downloaded material private.
+- **All Three Zones (A3Z):** Corey Sznajder's project tracks NHL microstats, including shots and
+  passing context. See the [A3Z project site](https://www.allthreezones.com/). The A3Z sheets
+  used for this project were shared with us privately and cannot be redistributed here; ask your
+  mentor about access rather than looking for copies. Credit All Three Zones (Corey Sznajder) in
+  anything made from it.
 
-```sh
-make annotate-setup     # install the Node dependencies
-make annotate-pilot     # 50 shots
-make calibrate          # normalise, and score against real goals
-make run-xg-dash        # http://127.0.0.1:5058 - rows of change in xG, and why
-```
+The committed summaries do not include the private A3Z sheets or raw captions. You can run the
+tests and inspect the results without either dataset; reproducing the A3Z fit requires authorized
+access to the sheets.
 
-A language model extracts only structured features — each with a confidence and a **verbatim
-quote**, and any feature whose quote is not in the text is discarded. A versioned coefficient
-table in TypeScript turns those features into the number, so the adjustment is auditable and can
-be retuned (`make recompute`) without calling a model again.
+## Handoff
 
-Two adjusted numbers are stored. The commentary window runs past the shot and contains the call,
-so `xg_adjusted_pre` uses only what was said beforehand and is the one scored against real
-goals; `xg_adjusted_full` also uses the replay talk, where most of the screen and deflection
-detail lives, and is for reading rather than scoring.
+### What we tried and what did not work
 
-The extraction runs on a free-tier model (Gemini Flash by default; the provider is one env var).
-Google's free request quota is counted per model and is small — 20 a day on `gemini-3.8-flash`,
-measured — so the runner rotates across models and every run is resumable. Note that free tiers
-may train on what is sent to them; see [annotate/README.md](annotate/README.md).
+- **Three weights are zero in the app.** Two had no clear effect in the training data; the tip
+  feature could not be matched reliably between A3Z and MoneyPuck. The fitted values and reasons
+  are in [annotate/src/coefficients.ts](annotate/src/coefficients.ts).
+- **Replay commentary carries most of the detail.** In the saved 19-game, 129-goal run in
+  [data/out/](data/out/) (the one the research report cites), pre-shot
+  commentary changed 3 goals' xG, compared with 90 when replay commentary was included. This
+  supports describing goals after the fact, not claiming a live prediction improvement.
+- **Data matching limits coverage.** Sixteen replays currently have no matching MoneyPuck game
+  data, so improving replay-to-game matching is a practical next step.
+- **The free model quota is slow.** We measured about 20 requests per day per model; annotating a
+  larger collection can take days. Provider quotas can change.
 
-## Fitting the feature weights (All Three Zones)
+### Where to continue
 
-Commentary describes goals far more than misses, so it can't tell us how much a feature changes
-the chance of scoring. All Three Zones (A3Z) tracks every shot the same way, goal or not, with
-tags like screens, cross-ice passes and odd-man rushes. Matching those shots to MoneyPuck lets a
-logistic regression measure each weight as what the feature adds beyond MoneyPuck's xG.
+Read this README first, then [src/xg/pipeline.py](src/xg/pipeline.py) for the data workflow,
+[src/xg/a3z/fit_weights.py](src/xg/a3z/fit_weights.py) for conditioning and model fitting, and
+[annotate/README.md](annotate/README.md) for commentary extraction. The next research step is a
+held-out, game-level evaluation of the commentary extraction itself; other useful work is
+improving replay matching and fitting on more A3Z seasons when authorized data is available.
 
-The A3Z data is private: put it under `data/` (gitignored), never commit it, and credit All Three
-Zones in anything built from it. Expected layout (see [scripts/paths.py](scripts/paths.py)):
-
-    data/a3z/2024/game_sheets/*.xlsx        A3Z game sheets for 2024-25
-    data/raw/moneypuck/shots_2024.csv       MoneyPuck's season shots file (moneypuck.com/data.htm)
-
-Then, with the venv active:
-
-```sh
-python scripts/a3z_load_shots.py                  # game sheets -> data/a3z/2024/a3z_shots.csv
-python scripts/a3z_match_moneypuck.py             # pair each shot with MoneyPuck -> a3z_matched.csv
-python scripts/a3z_fit_weights.py --no-constant   # weights for the app -> results/a3z_fit_2024_no_constant/
-python scripts/a3z_fit_weights.py                 # with a shared constant -> results/a3z_fit_2024/
-```
-
-Each step takes `--season` for another season. The fit holds out 20% of games (seed 2024) and
-every score it prints comes from those test games. On 2024-25 it should report 22,976 matched
-shots (86.0%, 93.5% of goals) and a test log loss of 0.2143 without the constant and 0.2084 with
-it, against 0.2265 for MoneyPuck alone. [results/README.md](results/README.md) explains the
-output files.
-
-## Sources and terms
-
-- Game events, shots and xG: [MoneyPuck.com](https://moneypuck.com/data.htm). MoneyPuck asks
-  for credit when its data is used.
-- Game details and schedules: the NHL's public API (`api-web.nhle.com`).
-- Shot tracking for fitting the weights: All Three Zones (Corey Sznajder), shared privately.
-  Not redistributed here.
-- Replay discovery: the official YouTube Data API.
-- Commentary feature extraction: a language model through the [Vercel AI SDK](https://ai-sdk.dev)
-  (Google Gemini by default, free tier).
-- Captions and video frames: YouTube, fetched with `youtube-transcript-api` and `yt-dlp`.
-  These tools use YouTube's web-player endpoints, not an official API, and YouTube's Terms of
-  Service restrict this kind of access. The rate limits above keep the volume low; they don't
-  change that. Keep the downloaded data private.
+For a transfer, an incoming group should be able to get oriented from this README and the code
+alone. A meeting with them is still expected, but it should add context and answer questions
+rather than replace written handoff documentation.

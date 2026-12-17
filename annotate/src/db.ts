@@ -2,7 +2,7 @@
  * Postgres access for the annotator. Reads DATABASE_URL from the repo-root .env, the same
  * variable and the same database the Python pipeline uses.
  *
- * This program never issues DDL. The schema belongs to scripts/db/migrations/, which the Python
+ * This program never issues DDL. The schema belongs to src/xg/db/migrations/, which the Python
  * layer applies on connect; if the tables are missing we say so and stop rather than guessing.
  */
 
@@ -99,7 +99,7 @@ export async function assertSchema(): Promise<void> {
   if (missing.length) {
     throw new Error(
       `Missing in the warehouse schema: ${missing.join(", ")}.\n` +
-        "Apply the Python migrations first:  .venv/bin/python scripts/db/migrate.py status",
+        "Apply the Python migrations first:  make migrate-status",
     );
   }
 }

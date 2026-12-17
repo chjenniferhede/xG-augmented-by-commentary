@@ -1,17 +1,45 @@
-# All data (raw downloads, databases, logs) lives under data/ or $XG_DATA_DIR, never in git.
-data/
+# --- Secrets -----------------------------------------------------------------
+# .env holds live database and API credentials. Only the example is committed.
 .env
-# Any copy of the environment file: these hold live database and API credentials.
 .env.*
 !.env.example
-env.txt
+# Any stray copy of it, however it was named.
 *env*.txt
+
+# --- Data --------------------------------------------------------------------
+# Raw and intermediate data stays out of git: it is large (~295 MB), re-fetchable, and
+# much of it is not ours to redistribute -- broadcast frames, YouTube caption text, and
+# the All Three Zones sheets. See "Sources and terms" in the README.
+# Note the `data/*` rather than `data/`: git does not descend into an excluded directory,
+# so the negation below would not work against `data/`.
+data/*
+# The exception: the finished results. Small, derived, no caption text, and the point of
+# the project -- so they ship with the repo and a reader sees them without running anything.
+!data/out/
+# ...except anything derived from All Three Zones, which is licensed to us and never public.
+# The A3Z cross-check (xg.a3z.crosscheck) writes per-shot tables there.
+data/out/a3z/
 *.sqlite
-__pycache__/
-node_modules/
-annotate/dist/
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite.bak
 # The gold set embeds caption text, which is YouTube data and stays off git like data/.
 annotate/gold/*.json
-.venv/
-.claude/settings.local.json
+
+# --- Python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv*/
+# Build artefacts from `pip install -e .`
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+
+# --- Node (annotate/) --------------------------------------------------------
+node_modules/
+annotate/dist/
+
+# --- Editors and tools -------------------------------------------------------
 .DS_Store
+.claude/settings.local.json

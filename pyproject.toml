@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xg-augmented-by-commentary"
+version = "0.1.0"
+description = "NHL expected goals (xG) adjusted by what the broadcast commentary says about each shot"
+readme = "README.md"
+requires-python = ">=3.10"
+
+# One environment for everything (rapidocr pulls in numpy 2 / OpenCV).
+dependencies = [
+    "pandas",
+    "requests",
+    "numpy",
+    "youtube-transcript-api",
+    "yt-dlp",
+    "imageio-ffmpeg",
+    "rapidocr_onnxruntime",
+    "flask",
+    "matplotlib",              # slide figures (xg.reports.goals_figures)
+    "openpyxl",                # All Three Zones game sheets (xg.a3z.load_shots)
+    "statsmodels",             # fitting feature weights (xg.a3z.fit_weights)
+    "python-dotenv",
+    "psycopg[binary]==3.2.*",  # Postgres (Supabase) when DATABASE_URL is set
+]
+
+[project.optional-dependencies]
+dev = ["ruff"]
+
+[project.scripts]
+xg-pipeline = "xg.pipeline:main"
+xg-migrate = "xg.db.migrate:main"
+xg-schedule = "xg.install_schedule:main"
+xg-transcript = "xg.sources.load_transcript:main"
+xg-goals-figures = "xg.reports.goals_figures:main"
+xg-a3z-load-shots = "xg.a3z.load_shots:main"
+xg-a3z-match = "xg.a3z.match_moneypuck:main"
+xg-a3z-fit = "xg.a3z.fit_weights:main"
+xg-a3z-crosscheck = "xg.a3z.crosscheck:main"
+
+# xg.align_video, xg.sources.moneypuck and xg.sources.discover take their arguments in
+# their own __main__ blocks, so they run as `python -m xg.align_video <video_id>` etc.
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# The SQL migrations are found relative to xg/db/__init__.py, so they must ship with it.
+"xg.db" = ["migrations/*/*.sql"]
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes: unused imports and names, undefined names
+    "I",   # import order
+    "UP",  # syntax that is out of date for the Python we require
+    "B",   # bugbear: likely mistakes
+]
+ignore = [
+    "B008",  # function call in a default argument: deliberate for the frozen clock in the tests
+    "E731",  # assigning a lambda: used for short column getters in the A3Z loaders
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["xg"]
+
+[tool.ruff.lint.per-file-ignores]
+# The tests and the figure script must set the environment or the matplotlib backend before
+# importing anything that reads them, so their imports cannot all sit at the top.
+"tests/*" = ["E402"]
+"src/xg/reports/goals_figures.py" = ["E402"]
